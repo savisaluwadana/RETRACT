@@ -43,14 +43,14 @@ class AgentGateway:
 
     def propose(self,agent:Callable[[dict],str]):
         """Agent is passed read-only-by-copy context; only a catalog ID is returned."""
-        statuses=self.client.statuses()
+        revision,statuses=self.client.context()
         available=[{"id":a.id,"decision":a.decision,"status":statuses.get(a.decision,Status.UNKNOWN),"payload":json.loads(a.payload_json)}
                    for a in self.actions.values()]
-        chosen=agent({"actions":available})
+        chosen=agent({"revision":revision,"actions":available})
         if type(chosen) is not str or chosen not in self.actions:
             raise ValueError("agent selected an unknown action")
         action=self.actions[chosen]
-        certificate=self.client.authorize(action.id,action.decision,json.loads(action.payload_json))
+        certificate=self.client.authorize(action.id,action.decision,json.loads(action.payload_json),expected_revision=revision)
         return AgentProposal(action.id,certificate,action.payload_json)
 
     def commit(self,proposal):

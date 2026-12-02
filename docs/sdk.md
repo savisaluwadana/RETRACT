@@ -29,7 +29,9 @@ with RetractClient("example.rl") as client:
 ```
 
 The agent function receives a copied JSON-compatible action catalog and
-returns one action ID. Its selection is untrusted; all payloads are defined
+returns one action ID. Its observed revision must still match at certificate
+issuance; any intervening update rejects the proposal. Its selection is
+untrusted; all payloads are defined
 by the trusted caller, and the native execution gate revalidates before
 recording the simulated action. An external model adapter may implement this
 same callable interface, but none is bundled or required. The example is

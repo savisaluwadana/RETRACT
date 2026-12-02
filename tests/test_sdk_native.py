@@ -76,3 +76,18 @@ def test_external_agent_demo(tmp_path):
     assert result["alternatives"]["backup"]["valid"]
     assert not result["alternatives"]["revoked"]["valid"]
     assert verify_proof(read_proof(evidence))
+
+def test_agent_context_revision_race(tmp_path):
+    with RetractClient(tmp_path/"race.rl") as c:
+        evidence=c.observe("approved",True)
+        c.decide("pay",[[evidence]])
+        gateway=AgentGateway(c,[ActionSpec.simulated("a","pay",{"simulated":True})])
+        def racing_agent(ctx):
+            assert ctx["revision"]==c.revision
+            # Even an unrelated update conservatively invalidates old context.
+            c.observe("unrelated",True)
+            return "a"
+        with pytest.raises(RevisionConflict):
+            gateway.propose(racing_agent)
+        proposal=gateway.propose(deterministic_agent)
+        assert gateway.commit(proposal)=="COMMITTED"

@@ -85,8 +85,12 @@ class RetractClient:
     def impacted(self,evidence: Evidence | str):
         return tuple(self._store.impacted(evidence.id if isinstance(evidence,Evidence) else evidence))
 
-    def authorize(self,action_id,decision: Decision | str,payload) -> Certificate:
-        return self._store.certificate(action_id,decision.key if isinstance(decision,Decision) else decision,payload)
+    def context(self):
+        """Atomically capture the decision statuses and their graph revision."""
+        return self._store.worker.run(lambda c:(self._store._revision(c),self._store._snapshot(c).statuses()))
+
+    def authorize(self,action_id,decision: Decision | str,payload,*,expected_revision=None) -> Certificate:
+        return self._store.certificate(action_id,decision.key if isinstance(decision,Decision) else decision,payload,expected_revision=expected_revision)
 
     def execute(self,certificate: Certificate,payload):
         """Record a simulated action only; no user-defined callback is invoked."""
