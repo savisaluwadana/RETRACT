@@ -6,8 +6,9 @@ from .causal_store import CausalStore
 from .causal import ref
 from .domain import Decision, Status
 from .recovery import Option, verify
+from .proof import write_proof
 
-def run(path):
+def run(path, proof_path=None):
     with CausalStore(path) as store:
         if store.revision() != 0:
             raise ValueError("use a fresh database")
@@ -30,16 +31,20 @@ def run(path):
         verified = verify(store.snapshot(),plan,options)
         if not verified:
             raise RuntimeError("recovery verification failed")
-        store.apply(plan,options,expected_revision=revision)
+        recovery_revision = store.apply(plan,options,expected_revision=revision)
+        proof = store.recovery_proof(recovery_revision)
+        if proof_path is not None:
+            write_proof(proof_path, proof)
         fresh = store.certificate("payment-001","settlement",payload)
         committed = store.execute(fresh,payload)
-        return {"before":before,"after_revocation":invalidated,"affected":affected,"stale_action":blocked,"plan":asdict(plan),"verified":verified,"after_repair":store.snapshot().statuses(),"fresh_action":committed}
+        return {"before":before,"after_revocation":invalidated,"affected":affected,"stale_action":blocked,"plan":asdict(plan),"verified":verified,"after_repair":store.snapshot().statuses(),"fresh_action":committed,"recovery_revision":recovery_revision,"proof_digest":proof["digest"]}
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--db",required=True)
+    p.add_argument("--proof", help="write proof JSON to a new file")
     args = p.parse_args()
-    print(json.dumps(run(args.db),indent=2,sort_keys=True))
+    print(json.dumps(run(args.db,args.proof),indent=2,sort_keys=True))
 
 if __name__ == "__main__":
     main()

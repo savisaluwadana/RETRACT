@@ -9,6 +9,7 @@ from .storage import rows, write
 from .causal import Graph, PREFIX, ref
 from .certificates import issue, validate, certificate_digest
 from .recovery import optimize, verify
+from .proof import create_proof, parse_proof, verify_proof
 
 class CausalStore(GraphStore):
     @staticmethod
@@ -84,7 +85,8 @@ class CausalStore(GraphStore):
         def command(c):
             if self._revision(c) != expected_revision:
                 raise RevisionConflict("stale repair revision")
-            if not verify(self._snapshot(c), plan, options):
+            before = self._snapshot(c)
+            if not verify(before, plan, options):
                 raise ValueError("invalid repair certificate")
             self._bump(c, expected_revision)
             by_id = {o.id: o for o in options}
@@ -93,6 +95,19 @@ class CausalStore(GraphStore):
                 # Keep superseded justification nodes and edges to their evidence.
                 write(c, "MATCH (d:Decision {key: $key})-[r:HAS_JUSTIFICATION]->(j:Justification) CREATE (d)-[:RETIRED_JUSTIFICATION]->(j) DELETE r", key=o.decision)
                 self._write_groups(c, o.decision, o.groups, expected_revision+1)
-            write(c, "CREATE (:RecoveryRecord {revision: $revision, graph_digest: $graph, catalog_digest: $catalog, selected_json: $selected, cost: $cost, result: $status})", revision=expected_revision+1, graph=plan.graph_digest, catalog=plan.catalog_digest, selected=canonical(plan.selected), cost=plan.cost, status=plan.status)
+            proof = create_proof(before, self._snapshot(c), plan, options, expected_revision)
+            write(c, "CREATE (:RecoveryRecord {revision: $revision, graph_digest: $graph, catalog_digest: $catalog, selected_json: $selected, cost: $cost, result: $status, proof_digest: $proof_digest, proof_json: $proof})", revision=expected_revision+1, graph=plan.graph_digest, catalog=plan.catalog_digest, selected=canonical(plan.selected), cost=plan.cost, status=plan.status, proof_digest=proof["digest"], proof=canonical(proof))
             return expected_revision+1
+        return self.worker.run(command)
+
+    def recovery_proof(self, revision):
+        """Read the committed evidence, independently checking its internal consistency."""
+        def command(c):
+            records = rows(c, "MATCH (r:RecoveryRecord {revision: $revision}) RETURN r.proof_json AS proof, r.proof_digest AS digest", revision=revision)
+            if len(records) != 1 or not records[0]["proof"]:
+                raise KeyError("no proof at requested recovery revision")
+            proof = parse_proof(records[0]["proof"])
+            if proof["digest"] != records[0]["digest"] or not verify_proof(proof):
+                raise ValueError("persisted proof failed verification")
+            return proof
         return self.worker.run(command)

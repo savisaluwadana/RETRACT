@@ -27,3 +27,16 @@ snapshots are loaded from native Cypher queries. Native CI is the release gate.
 
 AI-assisted development is used. Current limitations and incomplete features
 are documented explicitly; no benchmark or test-pass claims are made here.
+
+## Portable recovery proof
+
+```sh
+python -m retract.challenge --db new-challenge.rl --proof recovery.json
+python -m retract.proof recovery.json
+python -m retract.proof recovery.json --db new-challenge.rl
+python -m retract.bench
+```
+
+See [proof semantics and limitations](docs/proof-capsule.md).
+The standalone verifier uses the explicit model and catalog; it does not
+assert authenticity or real-world correctness.
