@@ -2,11 +2,8 @@
 
 Graph-native causal recovery infrastructure for autonomous intelligence.
 
-**Development stage: M0/M1 draft.** This first milestone introduces native
-Relate persistence, versioned facts, explicit AND/OR justification groups,
-reverse dependency lookup, optimistic revision checks and serialized transactions.
-It does not yet implement transitive decision dependencies, action execution,
-recovery optimization, certificates, branching or benchmarking.
+Development preview: native Relate foundation plus transitive causal reasoning,
+local stale-action checks and finite minimum-cost recovery.
 
 ## Run
 
@@ -17,26 +14,16 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 python -m pytest -q
-retract --db execution.rl demo
+python -m retract.challenge --db challenge.rl
 ```
 
-Use a fresh database path for the demo. Two decisions start valid; retracting
-the primary approval invalidates the primary-only decision but preserves the
-decision with an independent alternative. The output is computed from actual
-Relate relationships, not fixed UI values.
+Use a fresh path. The sandbox revokes evidence, blocks a stale action, preserves
+an alternative justification, verifies a recovery plan and commits a new
+simulated action. No LLM API key or external financial transaction is involved.
 
-## Architecture
+Read [causal recovery semantics](docs/causal-recovery.md) and the
+[milestone contract](docs/milestones.md). Relate is authoritative; graph
+snapshots are loaded from native Cypher queries. Native CI is the release gate.
 
-One connection, owned by a dedicated worker thread; each command is a complete
-transaction. FactVersion records are immutable; CURRENT edges select the current
-version. Justification groups are AND internally and OR across groups. A
-superseded evidence version cannot authorize a current decision.
-
-The first release targets controlled local workflows, not production financial
-transactions or unrestricted AI reasoning. No API key is required.
-
-See [the milestone contract](docs/milestones.md). Database API reference:
-https://relatedb.ai/docs/guides/embed/python/
-
-AI-assisted development is used; all native behavior must be independently
-verified by tests before release.
+AI-assisted development is used. Current limitations and incomplete features
+are documented explicitly; no benchmark or test-pass claims are made here.
