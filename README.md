@@ -40,3 +40,13 @@ python -m retract.bench
 See [proof semantics and limitations](docs/proof-capsule.md).
 The standalone verifier uses the explicit model and catalog; it does not
 assert authenticity or real-world correctness.
+
+## Interactive challenge studio
+
+After installation, run `retract-studio` and open http://127.0.0.1:8765.
+Seed the lab, revoke approval, plan, apply, verify, and challenge the proof.
+All graph and recovery results come from the same native Relate engine.
+The local-only server intentionally does not support public deployment or
+multi-user access. Each seed creates a new database under .retract-lab/.
+The benchmark measures Python algorithms, not Relate I/O.
+See [studio documentation](docs/studio.md).
