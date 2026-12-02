@@ -23,6 +23,7 @@ def run(path):
         pending = store.certificate("payment-001","settlement",payload)
         store.observe("counterparty.primary",False,Status.INVALID,expected_revision=7)
         invalidated = store.snapshot().statuses()
+        affected = store.impacted(primary.id)
         blocked = store.execute(pending,payload)
         options = [Option("backup","risk",((backup.id,),),5),Option("invalid-primary","risk",((primary.id,),),0)]
         revision, plan = store.plan(["risk"],options)
@@ -32,7 +33,7 @@ def run(path):
         store.apply(plan,options,expected_revision=revision)
         fresh = store.certificate("payment-001","settlement",payload)
         committed = store.execute(fresh,payload)
-        return {"before":before,"after_revocation":invalidated,"affected":store.impacted(primary.id),"stale_action":blocked,"plan":asdict(plan),"verified":verified,"after_repair":store.snapshot().statuses(),"fresh_action":committed}
+        return {"before":before,"after_revocation":invalidated,"affected":affected,"stale_action":blocked,"plan":asdict(plan),"verified":verified,"after_repair":store.snapshot().statuses(),"fresh_action":committed}
 
 def main():
     p = argparse.ArgumentParser()

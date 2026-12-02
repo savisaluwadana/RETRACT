@@ -99,7 +99,7 @@ def verify(graph, plan, options, max_combinations=10000):
                     continue
                 try:
                     values = reference_statuses(apply_options(graph, combo))
-                except (ValueError, KeyError, RecursionError):
+                except (ValueError, KeyError):
                     continue
                 if all(values[k] == Status.VALID for k in required):
                     return False
