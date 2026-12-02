@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id);
-let token="",state={},busy=false;
+let token="",state={},busy=true;
 const commands=[...document.querySelectorAll("[data-command]")];
 const allowed={empty:["seed"],seeded:["seed","revoke"],revoked:["seed","plan"],planned:["seed","apply"],recovered:["seed","commit","tamper"],completed:["seed","tamper"]};
 const ns="http://www.w3.org/2000/svg";
@@ -72,4 +72,5 @@ $("bench").addEventListener("click",async()=>{
  try{const data=await request("/api/bench",true);out.replaceChildren();const table=element("table","",out);const head=element("tr","",element("thead","",table));["Size","Workload","Affected","Reduction","Incremental ms","Full ms","Correct"].forEach(x=>element("th",x,head));const body=element("tbody","",table);for(const m of data.measurements){const tr=element("tr","",body);[m.size,m.workload,m.affected,(100*m.reduction).toFixed(1)+"%",(m.incremental_ns/1e6).toFixed(3),(m.full_ns/1e6).toFixed(3),m.correct?"YES":"NO"].forEach(x=>element("td",String(x),tr))}}
  catch(e){out.textContent=e.message}finally{busy=false;render()}
 });
-request("/api/state").then(data=>{token=data.token;state=data.state;render()}).catch(e=>{$("error").textContent=e.message;commands.forEach(b=>b.disabled=true)});
+render();
+request("/api/state").then(data=>{token=data.token;state=data.state;busy=false;render()}).catch(e=>{$("error").textContent=e.message;render()});
