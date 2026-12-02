@@ -15,5 +15,14 @@ operations occur.
 Session state is in memory, while graph changes and proofs persist in each
 Relate file. Reset starts a fresh file, never deletes prior evidence. A full
 historical replay, generalized workflow editor, hosted multiuser deployment,
-real autonomous agent adapter and browser-driven Playwright tests remain future
-work. Native CI must pass before release.
+real autonomous agent adapter remain future work. A Chromium click-through test
+is configured in native CI, including proof download and a screenshot artifact.
+Native and browser CI must pass before release.
+
+To run the browser acceptance test locally:
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python -m pytest -q tests/test_studio_browser.py
+```

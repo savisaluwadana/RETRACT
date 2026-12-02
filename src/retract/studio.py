@@ -130,7 +130,6 @@ class Lab:
             for key,groups in sorted(graph.groups.items()):
                 nodes.append({"id":ref(key),"label":key,"kind":"decision","status":statuses[key]})
                 for i,group in enumerate(groups):
-                    gid=ref(key)+":group:"+str(i)
                     # Internal graph node IDs are distinct from logical decision IDs.
                     gid="group:"+digest([key,i])
                     nodes.append({"id":gid,"label":"AND "+str(i+1),"kind":"justification","status":None})
