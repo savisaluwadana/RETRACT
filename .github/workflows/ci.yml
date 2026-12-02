@@ -1,4 +1,4 @@
-name: Native Relate gate
+name: RETRACT verification gates
 on:
   push:
     branches: [main, "feat/**"]
@@ -7,9 +7,24 @@ on:
 permissions:
   contents: read
 jobs:
-  native:
+  algorithms:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest
+      - run: PYTHONPATH=src python -m pytest -q tests/test_domain.py tests/test_causal.py tests/test_bench.py tests/test_proof.py
+      - run: PYTHONPATH=src python -m retract.bench > benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: algorithm-benchmark
+          path: benchmark.json
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,4 +33,11 @@ jobs:
       - run: python -m pip install -e '.[dev]'
       - run: python -m pytest -q
       - run: retract --db "${RUNNER_TEMP}/execution.rl" demo
-      - run: python -m retract.challenge --db "${RUNNER_TEMP}/challenge.rl"
+      - run: python -m retract.challenge --db challenge.rl --proof recovery.json
+      - run: python -m retract.proof recovery.json --db challenge.rl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-native-recovery
+          path: |
+            challenge.rl
+            recovery.json
