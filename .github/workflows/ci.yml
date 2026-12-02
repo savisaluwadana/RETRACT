@@ -39,6 +39,8 @@ jobs:
       - run: retract --db "${RUNNER_TEMP}/execution.rl" demo
       - run: python -m retract.challenge --db challenge.rl --proof recovery.json
       - run: python -m retract.proof recovery.json --db challenge.rl
+      - run: python -m retract.agent_demo --db agent.rl --proof agent-proof.json
+      - run: python -m retract.proof agent-proof.json --db agent.rl
       - uses: actions/upload-artifact@v4
         with:
           name: verified-native-recovery
@@ -46,3 +48,5 @@ jobs:
             challenge.rl
             recovery.json
             studio.png
+            agent.rl
+            agent-proof.json

@@ -50,3 +50,17 @@ The local-only server intentionally does not support public deployment or
 multi-user access. Each seed creates a new database under .retract-lab/.
 The benchmark measures Python algorithms, not Relate I/O.
 See [studio documentation](docs/studio.md).
+
+## Python SDK and agent integration
+
+Use `from retract import RetractClient` to register observations and explicit
+justifications, authorize simulated actions, preview isolated alternatives,
+and apply independently verified recovery plans. See [SDK guide](docs/sdk.md).
+
+```sh
+python -m retract.agent_demo --db agent.rl --proof agent-proof.json
+python -m retract.proof agent-proof.json --db agent.rl
+```
+
+The included policy agent is deterministic; external models may implement the
+same proposal interface. No arbitrary external actions are executed.
