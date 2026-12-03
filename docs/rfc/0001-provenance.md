@@ -197,3 +197,26 @@ middleware.collection_changed("collection://suppliers", sequence=2,
     member_id="supplier-new", value={"region": "EU", "status": "APPROVED", "unit_price": "40.00"})
 # The supplier-selection decision is now invalid; fresh authorization is blocked.
 ```
+
+## PR #16: provenance hardening
+
+The transport-independent reducer lives in provenance_state.py; native writes
+are confined to provenance.py. DecisionOutputReplaced copies a newer, valid,
+committed scoped decision's dependencies and intent into an existing logical
+identity, with compare-and-set on the old output revision. The replacement is
+an explicit trusted operator operation, not automatic optimization. Cycles
+and invalid replacements fail closed. Direct consumer edges advance only for
+identical output hashes or passing declared output guards with hash-bound
+preimages; the native child decision dependency is always required. Intermediate
+parents keep their own output identity and their validity propagates through
+native DAG evaluation. Failed edges are not resurrected by later changes.
+
+ReadResult.projection_paths selects up to 64 distinct scalar leaf paths. The
+adapter exposes only that projection and persists only its preimage; the digest
+commits to capture_mode, sorted paths and projected value. Missing or non-scalar
+fields are omitted; guards must reference a listed path and fail on missing
+values. Correction with a different projection contract cannot preserve old
+guards. Unguarded projected reads are explicitly reported in DecisionRecorded
+results. Full capture remains opt-in. Recipes, URIs, decision outputs, intents
+and collection payloads can still contain sensitive data; pre-project collection
+rows at the trusted source. No general DLP or PII detection is claimed.

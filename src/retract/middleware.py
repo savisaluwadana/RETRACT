@@ -19,6 +19,7 @@ class ReadResult:
     query_signature: str | None = None
     revalidation: dict | None = None
     capture_content: bool = False
+    projection_paths: tuple[str,...] | None = None
 
 @dataclass(frozen=True)
 class ObservedValue:
@@ -31,11 +32,16 @@ def _owner():
     return (get_ident(),task)
 
 def _identity(read):
-    content=hash_json(read.value)
+    from .projections import normalize_paths,project,projected_hash
+    paths=normalize_paths(read.projection_paths) if read.projection_paths is not None else None
+    value=project(read.value,paths) if paths is not None else read.value
+    content=projected_hash(value,paths) if paths is not None else hash_json(value)
     result={"resource_uri":read.resource_uri,"version_token":content if read.trust_tier=="snapshot" else read.version_token,
             "content_hash":content,"trust_tier":read.trust_tier,"query_signature":read.query_signature,"revalidation":read.revalidation}
-    if read.capture_content:
-        result["content"]=json.loads(canonical_bytes(read.value))
+    if paths is not None:
+        result.update(capture_mode="projected",projection_paths=paths,content=json.loads(canonical_bytes(value)))
+    elif read.capture_content:
+        result.update(capture_mode="full",content=json.loads(canonical_bytes(value)))
     return result
 
 class Middleware:
@@ -77,6 +83,12 @@ class Middleware:
     def collection_changed(self,collection_uri,*,sequence,member_id,value):
         return self._emit("CollectionChanged",collection_uri=collection_uri,sequence=sequence,member_id=member_id,value=value)
 
+    def replace_output(self,decision_id,replacement_id,output,*,previous_output_revision,capture_content=False):
+        payload={"decision_id":decision_id,"replacement_id":replacement_id,
+                 "previous_output_revision":previous_output_revision,"output_hash":hash_json(output)}
+        if capture_content: payload["content"]=output
+        return self._emit("DecisionOutputReplaced",**payload)
+
     def resource_fingerprint(self,uri):
         return fingerprint(restore(self.client.history()).resources[uri])
 
@@ -104,8 +116,9 @@ class Scope:
         if not isinstance(read,ReadResult): raise TypeError("tool must return ReadResult")
         oid=uuid4().hex
         # Freeze the value before exposing it to the caller.
-        value=json.loads(canonical_bytes(read.value))
-        self.middleware._emit("ResourceObserved",scope_id=self.id,observation_id=oid,**_identity(ReadResult(read.resource_uri,value,read.version_token,read.trust_tier,read.query_signature,read.revalidation,read.capture_content)))
+        data=_identity(read)
+        value=json.loads(canonical_bytes(data["content"] if read.projection_paths is not None else read.value))
+        self.middleware._emit("ResourceObserved",scope_id=self.id,observation_id=oid,**data)
         self.reads.append(oid)
         handle=ObservedValue(oid,value)
         self.handles[oid]=handle
@@ -147,10 +160,13 @@ class Scope:
             raise
 
     def consume(self,decision_id,output):
+        return self.consume_ref(decision_id,output).value
+
+    def consume_ref(self,decision_id,output,*,capture_content=False):
         self._check()
         state=restore(self.middleware.client.history())
         d=state.decisions[decision_id]
-        return self.observe(ReadResult("decision://"+decision_id,output,str(d["revision"])))
+        return self.observe_ref(ReadResult("decision://"+decision_id,output,str(d["revision"]),capture_content=capture_content))
 
     def guard(self,observation,definition):
         self._check()
