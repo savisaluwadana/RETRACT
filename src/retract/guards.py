@@ -12,6 +12,9 @@ def _number(value):
     return Fraction(Decimal(value))
 
 def validate_guard(g):
+    if type(g) is dict and g.get("type")=="query_invariant":
+        from .collections import validate_query_guard
+        return validate_query_guard(g)
     if type(g) is not dict or g.get("guard_version")!="1.0" or type(g.get("path")) is not str or not _PATH.fullmatch(g["path"]):
         raise ValueError("invalid guard version or path")
     kind=g.get("type")
@@ -36,6 +39,9 @@ def evaluate_guard(g,content):
     from .events import canonical_bytes
     try:
         validate_guard(g)
+        if g["type"]=="query_invariant":
+            from .collections import evaluate_query_guard
+            return evaluate_query_guard(g,content)
         value=content
         for key in g["path"][2:].split("."):
             if type(value) is not dict or key not in value:

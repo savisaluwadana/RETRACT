@@ -133,3 +133,46 @@ if every guard passes. New ResourceChanged events opt in via
  guard_diagnostics_version="1.0"; the journal includes ordered per-guard hashes
 and PASS/FAIL/UNAVAILABLE outcomes. Legacy events produce the same aggregate
 result as before, preserving replay and existing journal hashes.
+
+## PR #15: bounded collection queries and phantom detection
+
+CollectionSnapshot(collection_uri, sequence, members) installs a complete
+operator-supplied map of stable member IDs to JSON objects. CollectionChanged
+(collection_uri, sequence, member_id, value) applies an upsert or deletion
+(null). Sequences must be contiguous; duplicates and stale events are rejected.
+Gaps, missing-member deletions and capacity overflow quarantine the collection
+and invalidate dependent queries. A complete authoritative snapshot at or
+beyond the last received sequence can resynchronize a quarantined collection;
+old invalidated decisions are never automatically resurrected. This is not a
+source-of-truth connector or a guarantee of external feed completeness.
+
+QueryObserved binds a normalized conjunction of equality/membership filters
+to a collection. Its signature includes the collection URI and sorted filter
+predicates. The engine materializes a versioned native query fact; the adapter
+returns the exact matching member map. A journal-reconstructed subscription
+index routes changes only to the relevant collection's queries. No claim of
+native indexed lookup complexity: the journal is still replayed per mutation.
+A delta that matches neither the old nor the new filter result stops before
+invariant evaluation. Ambiguous filter values make the query unavailable;
+matching changes recompute the bounded result from captured members.
+
+Query invariants are per-edge guards. exact_set/eq compares a sorted unique
+baseline member-ID list. min/gte uses decimal-string baseline, field and a
+selected_id; the selected member must still exist at its original price, and
+no matching member may be cheaper. Missing or invalid prices fail closed.
+The original baseline is immutable. A selected winner leaving, raising its
+price, or losing qualification invalidates even if a new minimum is higher.
+An unguarded query depends on the entire result. A guard is an explicit
+integrator assertion of dependency sufficiency, not inferred model reasoning.
+Multiple changed query edges of one decision rebind in one native transaction;
+per-edge GuardEvaluated outcomes are journaled and replayed.
+
+API: Middleware.collection_snapshot/collection_changed and Scope.query_ref,
+with ordinary scope.guard(handle, definition). Max 512 members and 128 query
+subscriptions per collection; 16 filter predicates. Complete snapshots and
+query results are journaled, so use synthetic or pre-projected non-sensitive
+data. Entity URI observations are independent of this collection stream; an
+adapter must explicitly submit entity corrections where appropriate. External
+MCP ingestion and reliable source revalidation are PR #16. Portable guard/query
+proofs, nested output replacement, and projection allowlists remain separate
+follow-ups before the final procurement benchmark. No external atomicity claim.
