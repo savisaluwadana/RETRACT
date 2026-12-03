@@ -69,7 +69,13 @@ class Middleware:
             self._active.reset(token)
 
     def correct(self,read,*,previous_fingerprint):
-        return self._emit("ResourceChanged",previous_fingerprint=previous_fingerprint,**_identity(read))
+        return self._emit("ResourceChanged",previous_fingerprint=previous_fingerprint,guard_diagnostics_version="1.0",**_identity(read))
+
+    def collection_snapshot(self,collection_uri,*,sequence,members):
+        return self._emit("CollectionSnapshot",collection_uri=collection_uri,sequence=sequence,members=members)
+
+    def collection_changed(self,collection_uri,*,sequence,member_id,value):
+        return self._emit("CollectionChanged",collection_uri=collection_uri,sequence=sequence,member_id=member_id,value=value)
 
     def resource_fingerprint(self,uri):
         return fingerprint(restore(self.client.history()).resources[uri])
@@ -104,6 +110,19 @@ class Scope:
         handle=ObservedValue(oid,value)
         self.handles[oid]=handle
         return handle
+
+    def query_ref(self,collection_uri,*,filters):
+        self._check()
+        oid=uuid4().hex
+        try:
+            result=self.middleware._emit("QueryObserved",scope_id=self.id,observation_id=oid,collection_uri=collection_uri,filter=filters)
+            handle=ObservedValue(oid,result["query_read"]["members"])
+            self.reads.append(oid)
+            self.handles[oid]=handle
+            return handle
+        except BaseException:
+            self.failed=True
+            raise
 
     def read(self,tool,*args,**kwargs):
         return self.read_ref(tool,*args,**kwargs).value

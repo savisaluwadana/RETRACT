@@ -11,6 +11,9 @@ FIELDS={
  "ScopeClosed":{"scope_id","status"},
  "ResourceChanged":{"resource_uri","previous_fingerprint","version_token","content_hash","trust_tier","query_signature","revalidation"},
  "AuthorizationRequested":{"decision_id","revision_token","action_id","action_intent"},
+ "CollectionSnapshot":{"collection_uri","sequence","members"},
+ "CollectionChanged":{"collection_uri","sequence","member_id","value"},
+ "QueryObserved":{"scope_id","observation_id","collection_uri","filter"},
 }
 class ContractError(ValueError):
     pass
@@ -97,6 +100,9 @@ def parse_event(value):
     allowed=FIELDS[kind]
     if kind in ("ResourceObserved","ResourceChanged") and "content" in p:
         allowed=allowed|{"content"}
+    if kind=="ResourceChanged" and "guard_diagnostics_version" in p:
+        if p["guard_diagnostics_version"]!="1.0": raise ContractError("invalid diagnostics version")
+        allowed=allowed|{"guard_diagnostics_version"}
     if set(p)!=allowed:
         raise ContractError("invalid event payload")
     for key in ("scope_id","decision_id","observation_id","action_id"):
@@ -123,6 +129,18 @@ def parse_event(value):
             for g in d["guards"]:
                 try: validate_guard(g)
                 except ValueError as exc: raise ContractError("invalid declarative guard") from exc
+    if kind in ("CollectionSnapshot","CollectionChanged","QueryObserved"):
+        from .collections import collection_uri,validate_members,normalized_filter
+        try:
+            collection_uri(p["collection_uri"])
+            if kind in ("CollectionSnapshot","CollectionChanged"):
+                if type(p["sequence"]) is not int or p["sequence"]<0: raise ValueError("invalid collection sequence")
+                if kind=="CollectionSnapshot": validate_members(p["members"])
+                else:
+                    _identifier(p["member_id"])
+                    if p["value"] is not None and type(p["value"]) is not dict: raise ValueError("member object or null required")
+            else: normalized_filter(p["filter"])
+        except ValueError as exc: raise ContractError("invalid collection event: "+str(exc)) from exc
     if kind=="AuthorizationRequested":
         if type(p["revision_token"]) is not int or p["revision_token"]<0 or type(p["action_intent"]) is not dict:
             raise ContractError("invalid authorization request")
