@@ -77,3 +77,20 @@ The model's selection is not guaranteed to minimize payment size.
 
 Provider reference: https://ai.google.dev/gemini-api/docs/structured-output
 and https://ai.google.dev/gemini-api/docs/models.
+
+### Local .env configuration (recommended)
+
+Copy .env.example to .env in the repository root, fill in GEMINI_API_KEY,
+then start retract-studio or the llm_demo CLI from that directory. Both entry
+points read only the current directory's .env file at startup. Existing shell
+environment variables take precedence per key; an explicit --model overrides
+RETRACT_GEMINI_MODEL in the CLI. Library consumers may call
+retract.config.load_local_env() explicitly. The loader accepts literal key=value
+assignments (optional matching quotes), ignores unknown keys, and does not execute
+shell syntax, expand variables or search parent folders. Use full-line comments.
+The file is gitignored, but it is plaintext: restrict its permissions, never
+share it or commit it, and rotate any exposed key. Restart to pick up edits.
+
+The custom RETRACT Recovery Agent uses either the deterministic selector or
+Gemini's structured action-ID selector. Neither is a general-purpose external
+agent framework. The graph engine and native execution gates remain authoritative.

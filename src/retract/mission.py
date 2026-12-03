@@ -159,4 +159,4 @@ class Mission:
         return {"journal":[{"revision":e["body"]["revision"],"kind":e["body"]["kind"],"hash":e["hash"],"state_digest":e["body"]["state_digest"]} for e in journal],
                 "history_verification":verification,"branches":branches,
                 "finance_phase":self.finance_phase,"finance":finance,"finance_outcomes":outcomes,
-                "agent":self.agent_result,"gemini":{"model":self.gemini_model,"configured":bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")),"error":self.gemini_error}}
+                "agent":self.agent_result,"gemini":{"agent_name":"RETRACT Recovery Agent","model":self.gemini_model,"configured":bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")),"error":self.gemini_error}}

@@ -17,7 +17,7 @@ function renderMission(state,busy){
  const m=state.mission||{};
  const g=m.gemini;
  $("gemini-model").textContent=g?.model||"gemini-3.8-flash";
- $("gemini-status").textContent=g?.error?"Failed · "+g.error:busy?"Operation in progress…":g?.configured?(m.agent?.provider==="gemini"?"Live challenge completed":"Key configured · not yet tested"):"Set GEMINI_API_KEY and restart the studio";
+ $("gemini-status").textContent=g?.error?"Failed · "+g.error:busy?"Operation in progress…":g?.configured?(m.agent?.provider==="gemini"?"Live challenge completed":"Key configured · not yet tested"):"Set GEMINI_API_KEY in .env and restart the studio";
  $("gemini-status").classList.toggle("blocked",!!g?.error);
  const history=m.journal||[], head=history.at(-1)?.hash||null;
  if(head!==inspectedHead){$("historical-result").textContent="Select a revision to reconstruct.";inspectedHead=head}
@@ -66,6 +66,7 @@ function renderMission(state,busy){
  if(!m.agent)element("p","No agent challenge executed.",agent);
  else{
   const a=m.agent;
+  line(agent,"Agent",a.agent_name||"RETRACT Recovery Agent");
   line(agent,"Provider",a.provider);
   if(a.model)line(agent,"Model",a.model);
   for(const entry of a.activity||[])line(agent,"Model selection @ r"+entry.observed_revision,entry.outcome+" · "+(entry.selected_action||"none"));

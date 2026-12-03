@@ -2,6 +2,7 @@
 import argparse
 from dataclasses import asdict
 import json
+import os
 from pathlib import Path
 from .agent import ActionSpec,AgentGateway,deterministic_agent
 from .domain import Status,canonical
@@ -44,7 +45,7 @@ def run(path,agent,*,proof_path=None):
         committed=gate.commit(fresh)
         if committed!="COMMITTED":
             raise RuntimeError("fresh proposal was not committed")
-        return {"provider":getattr(agent,"provider","deterministic"),
+        return {"agent_name":"RETRACT Recovery Agent","provider":getattr(agent,"provider","deterministic"),
                 "model":getattr(agent,"model",None),
                 "original_selection":original.action_id,"original_revision":original.certificate.revision,
                 "stale_action":blocked,"affected":impact,"recovery":asdict(recovery.plan),
@@ -63,8 +64,13 @@ def main():
     p.add_argument("--model",help="required for live providers")
     p.add_argument("--timeout",type=float,default=60)
     args=p.parse_args()
+    from .config import load_local_env
+    try:
+        load_local_env()
+    except ValueError as exc:
+        p.error(str(exc))
     if args.provider=="gemini" and not args.model:
-        args.model="gemini-3.8-flash"
+        args.model=os.environ.get("RETRACT_GEMINI_MODEL","gemini-3.8-flash")
     if args.provider!="deterministic" and not args.model:
         p.error("--model is required for a live provider")
     if args.trace and Path(args.trace).exists():

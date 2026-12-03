@@ -121,7 +121,9 @@ migration is provided.
 
 ## Optional Gemini demonstration
 
-Configure `GEMINI_API_KEY` in the terminal, then launch `retract-studio`.
+Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and launch
+`retract-studio` from the repository root. The custom RETRACT Recovery Agent
+uses Gemini only for proposal selection; the engine owns authorization.
 The top Agent Runtime panel exposes the optional Gemini 3.8 Flash challenge.
 Alternatively run `python -m retract.llm_demo --provider gemini --db gemini-live.rl`.
 The no-key deterministic demo remains available. See [model setup](docs/llm.md).
