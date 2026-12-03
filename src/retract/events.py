@@ -92,12 +92,20 @@ def parse_event(value):
         raise ContractError("invalid event envelope")
     _identifier(e["event_id"])
     kind=e["kind"]; p=e["payload"]
-    if type(kind) is not str or kind not in FIELDS or type(p) is not dict or set(p)!=FIELDS[kind]:
+    if type(kind) is not str or kind not in FIELDS or type(p) is not dict:
+        raise ContractError("invalid event payload")
+    allowed=FIELDS[kind]
+    if kind in ("ResourceObserved","ResourceChanged") and "content" in p:
+        allowed=allowed|{"content"}
+    if set(p)!=allowed:
         raise ContractError("invalid event payload")
     for key in ("scope_id","decision_id","observation_id","action_id"):
         if key in p: _identifier(p[key])
     if kind=="ScopeOpened" and p["parent_scope_id"] is not None: _identifier(p["parent_scope_id"])
-    if kind in ("ResourceObserved","ResourceChanged"): _resource(p)
+    if kind in ("ResourceObserved","ResourceChanged"):
+        _resource(p)
+        if "content" in p and hash_json(p["content"])!=p["content_hash"]:
+            raise ContractError("content hash mismatch")
     if kind=="ResourceChanged": _hash(p["previous_fingerprint"])
     if kind=="ScopeClosed" and p["status"] not in ("committed","aborted"): raise ContractError("invalid scope status")
     if kind=="DecisionRecorded":
@@ -110,7 +118,11 @@ def parse_event(value):
             oid=_identifier(d["observation_id"])
             if oid in seen: raise ContractError("duplicate dependency")
             seen.add(oid)
-            if d["guards"]!=[]: raise ContractError("guard evaluation reserved for next milestone")
+            if type(d["guards"]) is not list or len(d["guards"])>16: raise ContractError("invalid guards")
+            from .guards import validate_guard
+            for g in d["guards"]:
+                try: validate_guard(g)
+                except ValueError as exc: raise ContractError("invalid declarative guard") from exc
     if kind=="AuthorizationRequested":
         if type(p["revision_token"]) is not int or p["revision_token"]<0 or type(p["action_intent"]) is not dict:
             raise ContractError("invalid authorization request")

@@ -91,3 +91,36 @@ idempotency only when downstream supports them.
 PR #17: four strategies, irrelevant edit, revocation, cheaper-supplier phantom,
 nested same/different output. Compare FP/FN to independent oracle, preserved
 decisions, measured overhead and actual calls; no invented savings.
+
+## PR #14 amendment: guarded entity edges
+
+One decision per scope is a permanent invariant. The legacy raw-value API
+remains; read_ref/aread_ref/observe_ref return a unique ObservedValue handle.
+Scope.guard(handle, definition) attaches declarations to that exact edge.
+
+ResourceObserved and ResourceChanged accept optional content, an explicitly
+opted-in full JSON preimage verified against content_hash. Old events retain
+identical wire form and replay. Guarded reads must include preimages; corrections
+without preimages invalidate rather than preserve. This stores the selected
+full payload in the journal: do not opt in with confidential or personal data.
+Projection commitments without full payload disclosure are future work.
+
+V1 operators: equals, one_of and relative_tolerance. Paths are restricted to
+$.identifier[.identifier...] (no executable expressions). Decimal strings
+are bounded to 64 characters, no exponent, no float, exact rational comparisons
+with a nonzero baseline; missing/null/type mismatches fail closed. Initial
+guards must hold against captured content. All guards on an edge must pass.
+Query and decision-output guards remain reserved; child validity is checked
+by the native decision edge plus the original output identity. Replacing a
+child output after recovery is not yet supported.
+
+Corrections evaluate currently bound guarded edges; passed edges are rebound
+in the same transaction to the new native fact version, old justification
+retained. Failed edges remain bound to the old version, hence invalid; later
+mutations do not silently resurrect them. Result.guard_evaluations stores
+GuardEvaluated records, including exact old/new versions and hashes, edge ID,
+guard digest and outcome. Outcome is edge-level, not whole-decision validity.
+Native replay recomputes the results and state digests; legacy recovery proof
+format is unchanged and does not independently certify guard evaluations.
+Global revision certificates remain conservative; request a new one after any
+journal mutation without calling the model again. No microsecond SLA claimed.

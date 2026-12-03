@@ -6,6 +6,7 @@ No ContextVar, callbacks, provider or transport objects cross this boundary.
 """
 from dataclasses import asdict
 from .events import parse_event,hash_json,ContractError
+from .guards import evaluate_guard
 from .domain import Evidence,Decision,Status,canonical
 from .causal import Graph,ref
 from .certificates import issue
@@ -23,6 +24,18 @@ def identity(p):
 
 def fingerprint(resource):
     return hash_json(resource["identity"])
+
+def bound_deps(d):
+    deps=set()
+    for resource in d["bindings"].values():
+        uri=resource["identity"]["resource_uri"]
+        deps.add(Evidence(resource_key(uri),resource["generation"],"",Status.VALID).id)
+        if uri.startswith("decision://"): deps.add(ref(decision_key(uri[len("decision://"):])))
+    return tuple(sorted(deps))
+
+def eligible(resource):
+    data=resource["identity"]
+    return data["trust_tier"]=="native" and data["query_signature"] is None
 
 class State:
     def __init__(self):
@@ -67,6 +80,7 @@ class State:
                 raise ContractError("resource changed; ingest explicit correction before observing")
             else: record=old
             self.observations[oid]={"scope":p["scope_id"],"resource":record}
+            if "content" in p: self.observations[oid]["content"]=p["content"]
             scope["reads"].append(oid)
         elif kind=="DecisionRecorded":
             scope=self.opened(p["scope_id"]); did=p["decision_id"]
@@ -75,7 +89,15 @@ class State:
                 raise ContractError("close nested scopes before recording decision")
             if {d["observation_id"] for d in p["dependencies"]}!=set(scope["reads"]):
                 raise ContractError("decision must bind complete scoped read-set")
-            self.decisions[did]={**p,"revision":None}; scope["decision"]=did
+            bindings={}
+            for dep in p["dependencies"]:
+                oid=dep["observation_id"]
+                obs=self.observations[oid]
+                bindings[oid]=obs["resource"]
+                if dep["guards"]:
+                    if not eligible(obs["resource"]) or obs["resource"]["identity"]["resource_uri"].startswith("decision://") or "content" not in obs or not all(evaluate_guard(g,obs["content"]) for g in dep["guards"]):
+                        raise ContractError("guard baseline not satisfied or unsupported")
+            self.decisions[did]={**p,"revision":None,"bindings":bindings}; scope["decision"]=did
         elif kind=="ScopeClosed":
             scope=self.opened(p["scope_id"]); did=scope["decision"]
             if any(s["parent"]==p["scope_id"] and s["status"]=="open" for s in self.scopes.values()):
@@ -100,7 +122,27 @@ class State:
             if old["identity"]==data: raise ContractError("unchanged resource")
             if old["identity"]["trust_tier"]=="native" and data["trust_tier"]=="native" and old["identity"]["version_token"]==data["version_token"]:
                 raise ContractError("native version reused for different content")
-            effects.append(("observe",self.put_resource(data)))
+            new=self.put_resource(data)
+            effects.append(("observe",new))
+            # Preserve only already-bound edges, never resurrect a failed edge
+            # after a later correction. Baselines remain the original ones.
+            for did,d in sorted(self.decisions.items()):
+                if d["revision"] is None: continue
+                prior=bound_deps(d)
+                changed=False
+                for dep in d["dependencies"]:
+                    oid=dep["observation_id"]
+                    if not dep["guards"] or d["bindings"][oid]!=old: continue
+                    passed=eligible(new) and "content" in p and all(evaluate_guard(g,p["content"]) for g in dep["guards"])
+                    effects.append(("guard",{"kind":"GuardEvaluated","edge_id":hash_json([did,oid]),"decision_id":did,
+                        "observation_id":oid,"from_version":old["identity"]["version_token"],"to_version":data["version_token"],
+                        "from_hash":old["identity"]["content_hash"],"to_hash":data["content_hash"],
+                        "guard_hash":hash_json(dep["guards"]),"outcome":"PRESERVED" if passed else "INVALIDATED"}))
+                    if passed:
+                        d["bindings"][oid]=new
+                        changed=True
+                if changed:
+                    effects.append(("rebind",(decision_key(did),prior,bound_deps(d))))
         elif kind=="AuthorizationRequested":
             # Authorization is resolved against the native graph in the same transaction.
             effects.append(("authorize",p))
@@ -133,31 +175,34 @@ def apply_event(store,event,*,expected_revision):
                 # revalidation and query semantics must be implemented first.
                 observed=store._write_observation(c,key,canonical(data),status)
                 if observed.version!=item["generation"]: raise ContractError("resource generation mismatch")
-                store._after_observe(c,revision)
             elif kind=="register":
                 graph=store._snapshot(c)
                 if item.key in graph.groups: raise ContractError("duplicate native decision")
                 Graph(graph.facts,{**graph.groups,item.key:item.groups}).order()
                 write(c,"CREATE (:Decision {key: $key})",key=item.key)
                 store._write_groups(c,item.key,item.groups,revision)
+            elif kind=="guard":
+                result.setdefault("guard_evaluations",[]).append(item)
+            elif kind=="rebind":
+                key,prior,current=item
+                graph=store._snapshot(c)
+                if graph.groups.get(key)!=(prior,):
+                    raise ContractError("native dependency graph differs from provenance")
+                Graph(graph.facts,{**graph.groups,key:(current,)}).order()
+                write(c,"MATCH (d:Decision {key: $key})-[r:HAS_JUSTIFICATION]->(j:Justification) CREATE (d)-[:RETIRED_JUSTIFICATION]->(j) DELETE r",key=key)
+                store._write_groups(c,key,(current,),revision)
             elif kind=="authorize":
                 d=state.decisions.get(item["decision_id"])
                 result["outcome"]="BLOCKED"
                 if (d is not None and d["revision"] is not None and state.scopes[d["scope_id"]]["status"]=="committed"
                     and item["revision_token"]==expected_revision and canonical(item["action_intent"])==canonical(d["action_intent"])
-                    and all(state.observations[dep["observation_id"]]["resource"]==state.resources[state.observations[dep["observation_id"]]["resource"]["identity"]["resource_uri"]] for dep in d["dependencies"])):
+                    and all(resource==state.resources[resource["identity"]["resource_uri"]] for resource in d["bindings"].values())):
                     graph=store._snapshot(c)
-                    expected_deps=set()
-                    for dep in d["dependencies"]:
-                        resource=state.observations[dep["observation_id"]]["resource"]
-                        uri=resource["identity"]["resource_uri"]
-                        expected_deps.add(Evidence(resource_key(uri),resource["generation"],"",Status.VALID).id)
-                        if uri.startswith("decision://"):
-                            expected_deps.add(ref(decision_key(uri[len("decision://"):])))
-                    if (graph.groups.get(decision_key(item["decision_id"]))==(tuple(sorted(expected_deps)),)
+                    if (graph.groups.get(decision_key(item["decision_id"]))==(bound_deps(d),)
                         and graph.statuses().get(decision_key(item["decision_id"]))==Status.VALID):
                         cert=issue(graph,revision,item["action_id"],decision_key(item["decision_id"]),item["action_intent"])
                         result.update(outcome="AUTHORIZED",certificate=asdict(cert))
+        if any(kind=="observe" for kind,_ in effects): store._after_observe(c,revision)
         append(c,revision,"provenance",{"event":e,"result":result})
         return result
     return store.worker.run(command)
