@@ -144,6 +144,15 @@ class RetractClient:
     def export_proof(self,revision,path):
         write_proof(path,self.proof(revision))
 
+    def configure_payments(self,policy,*,expected_revision=None):
+        return self._store.configure_payments(policy,expected_revision=self.revision if expected_revision is None else expected_revision)
+
+    def payment_report(self):
+        return self._store.payment_report()
+
+    def remediate(self,action_id,mode,*,expected_revision=None):
+        return self._store.remediate(action_id,mode,expected_revision=self.revision if expected_revision is None else expected_revision)
+
     def history(self):
         return self._store.history()
 

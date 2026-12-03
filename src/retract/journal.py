@@ -31,8 +31,20 @@ QUERIES={
     "recoveries":"MATCH (r:RecoveryRecord) RETURN r.revision AS revision, r.graph_digest AS graph, r.catalog_digest AS catalog, r.selected_json AS selected, r.cost AS cost, r.result AS result, r.proof_digest AS proof_digest, r.proof_json AS proof"
 }
 
+# Omit empty extension projections to preserve PR #6 journal digests.
+POLICY_QUERIES={
+    "payment_policy":"MATCH (p:PaymentPolicy) RETURN p.config_json AS config",
+    "ledger_postings":"MATCH (p:LedgerPosting) RETURN p.id AS id, p.account AS account, p.delta AS delta, p.action_id AS action_id, p.kind AS kind",
+    "remediations":"MATCH (r:Remediation) RETURN r.action_id AS action_id, r.status AS status, r.reason AS reason, r.detected_revision AS detected_revision, r.resolved_revision AS resolved_revision"
+}
+
 def state_digest(c):
-    return digest({name:sorted((dict(row) for row in rows(c,query)),key=canonical) for name,query in QUERIES.items()})
+    data={name:sorted((dict(row) for row in rows(c,query)),key=canonical) for name,query in QUERIES.items()}
+    for name,query in POLICY_QUERIES.items():
+        result=sorted((dict(row) for row in rows(c,query)),key=canonical)
+        if result:
+            data[name]=result
+    return digest(data)
 
 def head(c,revision):
     if revision==0:
@@ -70,7 +82,7 @@ def verify_chain(history,expected_revision=None):
         body=event["body"]
         if set(body)!={"revision","kind","payload","previous","state_digest"} or type(body["revision"]) is not int or body["revision"]!=revision or body["previous"]!=previous or digest(body)!=event["hash"]:
             raise HistoryError("invalid history chain at revision "+str(revision))
-        if body["kind"] not in ("observe","register","register_legacy","execute","recover"):
+        if body["kind"] not in ("observe","register","register_legacy","execute","recover","configure_payments","remediate"):
             raise HistoryError("unknown history command")
         if not isinstance(body["payload"],dict) or not isinstance(body["state_digest"],str) or len(body["state_digest"])!=64:
             raise HistoryError("malformed event payload or digest")
@@ -84,6 +96,6 @@ def checked_history(c,revision):
     verify_chain(history,revision)
     if history and history[-1]["body"]["state_digest"]!=state_digest(c):
         raise HistoryError("live modeled state does not match journal head")
-    if not history and any(rows(c,query) for query in QUERIES.values()):
+    if not history and any(rows(c,query) for query in (*QUERIES.values(),*POLICY_QUERIES.values())):
         raise HistoryError("unexpected modeled state at genesis")
     return history
