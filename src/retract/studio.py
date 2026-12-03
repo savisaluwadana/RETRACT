@@ -224,6 +224,11 @@ def main():
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--data",default=".retract-lab")
     args=p.parse_args()
+    from .config import load_local_env
+    try:
+        load_local_env()
+    except ValueError as exc:
+        p.error(str(exc))
     lab=Lab(args.data)
     try:
         with ThreadingHTTPServer(("127.0.0.1",args.port),handler_for(lab,secrets.token_urlsafe(32))) as server:

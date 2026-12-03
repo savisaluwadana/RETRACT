@@ -1,5 +1,6 @@
 """Mission Control extensions, all backed by native Relate sessions."""
 from dataclasses import asdict
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -9,6 +10,7 @@ from .history import fork,compare,replay,verify_replay
 from .policy import PaymentPolicy,PolicyViolation
 from .llm_demo import run as run_agent
 from .agent import deterministic_agent
+from .llm import ModelAgent,ProviderError,ProposalError
 
 class Mission:
     def __init__(self,directory):
@@ -17,6 +19,8 @@ class Mission:
         self.finance_phase="empty"
         self.finance_outcomes={}
         self.agent_result=None
+        self.gemini_error=None
+        self.gemini_model=os.environ.get("RETRACT_GEMINI_MODEL","gemini-3.8-flash")
         self.reset_causal()
 
     def reset_causal(self):
@@ -97,7 +101,17 @@ class Mission:
                 raise ValueError("seed the payment sandbox first")
             self.finance_outcomes["history_verification"]=verify_replay(self.finance)
         elif name=="agent-demo":
+            self.gemini_error=None
             self.agent_result=run_agent(self.directory/(uuid4().hex+".rl"),deterministic_agent)
+        elif name=="agent-gemini":
+            self.agent_result=None
+            self.gemini_error=None
+            try:
+                agent=ModelAgent("gemini",self.gemini_model,timeout=90)
+                self.agent_result=run_agent(self.directory/(uuid4().hex+".rl"),agent)
+            except (ProviderError,ProposalError,ValueError) as exc:
+                self.gemini_error=str(exc)
+                raise ValueError("Gemini challenge failed: "+str(exc)) from None
         else:
             raise ValueError("unknown command")
 
@@ -145,4 +159,4 @@ class Mission:
         return {"journal":[{"revision":e["body"]["revision"],"kind":e["body"]["kind"],"hash":e["hash"],"state_digest":e["body"]["state_digest"]} for e in journal],
                 "history_verification":verification,"branches":branches,
                 "finance_phase":self.finance_phase,"finance":finance,"finance_outcomes":outcomes,
-                "agent":self.agent_result}
+                "agent":self.agent_result,"gemini":{"agent_name":"RETRACT Recovery Agent","model":self.gemini_model,"configured":bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")),"error":self.gemini_error}}
