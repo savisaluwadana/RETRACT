@@ -32,12 +32,13 @@ Open <http://127.0.0.1:8765>. The native scenario is already loaded. Click **Run
 ```sh
 retract-release build --out acceptance
 retract-release verify --bundle acceptance
+python -m retract.submission_check --out submission-demo
 ```
 
 This creates three native Relate databases, two portable proofs, three reports
 and a SHA-256 manifest; verification checks the files and independently
 replays the native state on temporary copies. Use a fresh output directory.
-An independently trusted manifest digest is needed for authenticity.
+An independently trusted manifest digest is needed for authenticity. The submission check also saves the exact demo graph, its proof, a report and replayed graph in submission-demo/. Use a fresh output path.
 
 ## Where the native graph lives
 
@@ -48,11 +49,11 @@ python -m retract.history --db "PATH" list
 python -m retract.history --db "PATH" verify
 ```
 
-To inspect a saved graph directly with the installed Relate Python API:
+To inspect a saved graph directly with the installed Relate Python API (read-only):
 
 ```python
 import relate
-with_conn = relate.connect("PATH")
+with_conn = relate.connect("PATH", read_only=True)
 try:
     print(with_conn.execute("MATCH (d:Decision)-[:HAS_JUSTIFICATION]->(j:Justification)-[:REQUIRES]->(v:FactVersion) RETURN d.key, v.id, v.status").fetchall())
     print(with_conn.execute("MATCH (d:Decision)-[:HAS_JUSTIFICATION]->(:Justification)-[:REQUIRES]->(u:Decision) RETURN d.key, u.key").fetchall())

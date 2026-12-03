@@ -55,3 +55,9 @@ provider key. Live model adapters are optional and must be verified separately.
 1:45–2:00: Show the clone/install instructions, no-key demo and final CI. Keep optional live model and extended labs out of the main story unless actually demonstrated.
 
 No submission or public release is made by this checklist.
+
+## Pre-publication secret review
+
+The submission security gate scans the checked-out repository's reachable Git history and tracked current files with pinned Gitleaks, with full redaction and no repository credentials persisted. A passing scan is not proof that no secrets or private data exist. Review flags, private commit messages and author metadata, deleted branches/tags, generated files, screenshots, third-party rights and any untracked local data separately. Never copy .env, real model traces or personal data into public artifacts. If a real credential is found, revoke/rotate it before publication and remove exposed history under explicit owner approval. Do not make the repository public until the owner approves.
+
+For the final exact public submission commit, verify both release-wheel jobs, the submission-demo report, the browser screenshot artifacts and secret-review gate. A pre-merge branch result is not a substitute for final main CI. The submission demo is deterministic; do not represent optional Gemini inference as tested unless a real run was performed.

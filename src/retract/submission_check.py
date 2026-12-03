@@ -22,7 +22,7 @@ def run(directory):
             raise ValueError("unexpected incident blast radius")
         plan=lab.command("plan")["plan"]
         recovered=lab.command("apply")
-        if plan["selected"]!=("backup-review",) or plan["cost"]!=5 or not recovered["verified"] or not verify_proof(lab.proof) or not all(v=="VALID" for v in recovered["statuses"].values()):
+        if tuple(plan["selected"])!=("backup-review",) or plan["cost"]!=5 or not recovered["verified"] or not verify_proof(lab.proof) or not all(v=="VALID" for v in recovered["statuses"].values()):
             raise ValueError("recovery acceptance failed")
         proof=lab.proof
         path=lab.path
@@ -32,6 +32,7 @@ def run(directory):
         (out/"proof.json").write_text(canonical(proof)+"\n",encoding="utf-8")
     finally:
         lab.close()
+    # Reopen native evidence in a fresh connection after closing the lab.
     if not verify_native(path,proof):
         raise ValueError("persisted proof verification failed")
     report["replayed"]=replay(history,out/"replayed.rl")

@@ -1,0 +1,28 @@
+name: Submission history secret scan
+on:
+  push:
+    branches: [main, "feat/submission-demo"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan reachable history and tracked files (redacted, no network during scan)
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=ghcr.io/gitleaks/gitleaks:v8.24.2
+          docker pull "$image"
+          docker run --rm --network none -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo -v "$GITHUB_WORKSPACE:/repo:ro" "$image" git --redact=100 --no-banner --log-opts="--all --full-history" /repo
+          temp="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$temp"
+          docker run --rm --network none -v "$temp:/repo:ro" "$image" dir --redact=100 --no-banner /repo
+          echo "Reachable history and tracked tree scan completed; manual publication review still required."

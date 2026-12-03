@@ -25,13 +25,13 @@ function renderDemo(){
  $("demo-impact").textContent=pending?"Awaiting incident":count+" invalidated / "+Object.values(results).filter(x=>x==="VALID").length+" preserved";
  $("native-path").textContent=state.store_path||"Not initialized";
  const path=$("incident-path");path.replaceChildren();
- const decisions=["risk review","payment authorization","settlement"];
- const steps=[{name:recovered?"Backup approval":"Primary approval",status:recovered?"VALID":pending?"VALID":"REVOKED"},...decisions.map(key=>({name:key,status:state.statuses?.[key]||"—"}))];
+ const steps=state.focus_path||[];
+ if(!steps.length)element("p","No native incident path loaded.",path);
  for(const [i,n] of steps.entries()){
   const card=element("article","",path);card.className="path-node";
   if(n.status==="INVALID"||n.status==="REVOKED")card.classList.add("path-invalid");
   else if(n.status==="VALID")card.classList.add("path-valid");
-  element("small",i===0?"EVIDENCE":i===3?"SIMULATED PAYMENT":"DECISION",card);
+  element("small",i===0?"EVIDENCE":i===3?"PAYMENT DECISION":"DECISION",card);
   element("strong",n.name,card);
   element("span",n.status,card).className="path-status";
  }
