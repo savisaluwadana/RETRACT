@@ -220,3 +220,29 @@ guards. Unguarded projected reads are explicitly reported in DecisionRecorded
 results. Full capture remains opt-in. Recipes, URIs, decision outputs, intents
 and collection payloads can still contain sensitive data; pre-project collection
 rows at the trusted source. No general DLP or PII detection is claimed.
+
+### Portable provenance witness v2
+
+RetractClient.export_provenance_proof(path) exclusively creates a complete
+witness of a dedicated provenance history (including its authorized local
+simulated execution events). python -m retract.provenance_proof path verifies
+it with the standard library alone; optional --expected-digest and
+--expected-head pin externally trusted commitments. The verifier reconstructs
+resource versions, scopes, guard/query evaluations, collection health,
+nested replacement, certificates and final decision statuses; it compares
+every claimed event result and uses the independent DAG status oracle.
+Canonical witness hashes bind observations, guard definitions and collection
+sequences. Missing preimages fail closed; legitimate quarantined witnesses
+are valid proofs of blocked/unavailable evidence. Limits: 4096 events, 16 MiB.
+Mixed legacy/payment/recovery histories are explicitly unsupported. Native
+state commitments are chain-bound but not reconstructed as physical Relate
+state digests by this verifier. The reducer/guard semantics are shared pure
+code; this is storage-independent replay, not a second independent guard
+implementation. An attacker who rewrites an entire coherent history can
+construct a different valid witness unless its head/digest is externally
+anchored. No source authenticity or real-world execution attestation.
+
+MCP follow-up target: 2026-07-28 stateless protocol (official release notes:
+https://blog.modelcontextprotocol.io/posts/2026-07-28/). Operator registry,
+validated structuredContent and explicit scope IDs, never trusting tool hints
+as authorization. The current PR introduces no network/MCP transport.
