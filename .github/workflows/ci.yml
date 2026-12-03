@@ -37,6 +37,7 @@ jobs:
         env:
           RETRACT_SCREENSHOT: studio.png
           RETRACT_MISSION_SCREENSHOT: mission.png
+          RETRACT_SUBMISSION_SCREENSHOT: submission.png
       - run: retract --db "${RUNNER_TEMP}/execution.rl" demo
       - run: python -m retract.challenge --db challenge.rl --proof recovery.json
       - run: python -m retract.proof recovery.json --db challenge.rl
@@ -70,6 +71,9 @@ jobs:
             studio.png
             mission.png
             mission-mobile.png
+            submission.png
+            submission-incident.png
+            submission-mobile.png
             agent.rl
             agent-proof.json
             replay.rl

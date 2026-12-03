@@ -19,7 +19,7 @@ known advisories in its database and does not certify security.
 - Clone/pull the final commit on the target Mac; install from the wheel.
 - Run Mission Control end to end, including proof tamper rejection and
   branch promotion, review desktop/mobile layout and record a real demo.
-- Run optional live Ollama/OpenAI selection once with synthetic inputs,
+- Run optional live Gemini/Ollama/OpenAI selection once with synthetic inputs,
   if demonstrating it as live; otherwise label the deterministic agent.
 - Verify acceptance bundle and preserve its manifest digest separately.
 - Review license/third-party notices, Git history and artifact contents for
@@ -47,13 +47,11 @@ provider key. Live model adapters are optional and must be verified separately.
 
 ## Suggested two-minute recording (adjust to official rules)
 
-0:00–0:15: Show the problem: an agent's approval becomes stale.
-0:15–0:40: Seed the causal graph and revoke the primary approval.
-0:40–1:05: Compare backup and enhanced native branches; promote the
-complete-catalog optimum and show preserved decisions.
-1:05–1:25: Download and challenge the proof; inspect an earlier revision.
-1:25–1:45: Show reversible compensation and irreversible escalation.
-1:45–2:00: Show real CI, measured benchmark limitations, repository and
-one-command acceptance bundle. If showing a model call, label its provider.
+0:00–0:15: Start on the preloaded incident; click Run recovery demo and show the stale $100 simulated payment BLOCKED.
+0:15–0:40: Show the revoked approval, risk review, payment authorization and settlement. Point out redundant audit, daily reporting and liquidity reserve stayed valid.
+0:40–1:05: Click Recover affected decisions; show the five-credit backup, restored decisions and independently verified proof.
+1:05–1:25: Show the saved Relate file and actual dependency graph; explain native relationships, not logs, determine propagation.
+1:25–1:45: Download proof and challenge the tampered proof. Optionally commit a fresh simulated action, not the stale one.
+1:45–2:00: Show the clone/install instructions, no-key demo and final CI. Keep optional live model and extended labs out of the main story unless actually demonstrated.
 
 No submission or public release is made by this checklist.

@@ -25,11 +25,7 @@ python -m pip install -e '.[dev]'
 retract-studio
 ```
 
-Open <http://127.0.0.1:8765>. No key, model download, account or hosted database
-is required for the default demo. On the local studio, seed the causal
-challenge, revoke approval, plan a repair, fork the alternatives, promote the
-optimal backup, challenge the proof and commit a fresh simulated action.
-Explore Time Machine, the policy lab and the deterministic agent challenge.
+Open <http://127.0.0.1:8765>. The native scenario is already loaded. Click **Run recovery demo** to revoke the approval and block a stale $100 simulated payment; then click **Recover affected decisions** to select the five-credit backup and verify its proof. Three decisions stay valid during the incident. No key, model download, account or hosted database required. The manual incident controls, Time Machine, Policy Lab and optional live agent challenge remain available.
 
 ## Reproduce the complete acceptance bundle
 
@@ -42,6 +38,27 @@ This creates three native Relate databases, two portable proofs, three reports
 and a SHA-256 manifest; verification checks the files and independently
 replays the native state on temporary copies. Use a fresh output directory.
 An independently trusted manifest digest is needed for authenticity.
+
+## Where the native graph lives
+
+The studio uses embedded Relate in persistent single-file mode, because judges can reopen and inspect exactly the graph that produced the incident. Each session creates a fresh `.rl` file under `.retract-lab/` (or the path supplied with `retract-studio --data`). Mission Control displays its absolute file path below the dependency graph. Stop the studio before opening that file from another process. Replace `PATH` with that displayed path:
+
+```sh
+python -m retract.history --db "PATH" list
+python -m retract.history --db "PATH" verify
+```
+
+To inspect a saved graph directly with the installed Relate Python API:
+
+```python
+import relate
+with_conn = relate.connect("PATH")
+try:
+    print(with_conn.execute("MATCH (d:Decision)-[:HAS_JUSTIFICATION]->(j:Justification)-[:REQUIRES]->(v:FactVersion) RETURN d.key, v.id, v.status").fetchall())
+    print(with_conn.execute("MATCH (d:Decision)-[:HAS_JUSTIFICATION]->(:Justification)-[:REQUIRES]->(u:Decision) RETURN d.key, u.key").fetchall())
+finally:
+    with_conn.close()
+```
 
 ## Architecture
 
@@ -124,10 +141,10 @@ migration is provided.
 Copy `.env.example` to `.env`, set `GEMINI_API_KEY`, and launch
 `retract-studio` from the repository root. The custom RETRACT Recovery Agent
 uses Gemini only for proposal selection; the engine owns authorization.
-The top Agent Runtime panel exposes the optional Gemini 3.8 Flash challenge.
+The optional Agent Assurance section exposes the optional Gemini 3.8 Flash challenge.
 Alternatively run `python -m retract.llm_demo --provider gemini --db gemini-live.rl`.
 The no-key deterministic demo remains available. See [model setup](docs/llm.md).
 
 ## Provenance middleware (experimental)
 
-See [RFC 0001](docs/rfc/0001-provenance.md) for the transport-neutral event contract and Python scoped read-set adapter. PR #13 captures observable versioned reads only; declarative guards, external revalidation, query tracking and MCP are subsequent milestones.
+See [RFC 0001](docs/rfc/0001-provenance.md) for the transport-neutral event contract and Python scoped read-set adapter. The local engine supports scoped observations, declarative guards, bounded collection queries, nested output replacement, projection allowlists and portable provenance witnesses. MCP and external source revalidation are not required for the submission and are future work.

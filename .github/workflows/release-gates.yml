@@ -47,12 +47,14 @@ jobs:
           retract-release build --out "$RUNNER_TEMP/acceptance"
           retract-release verify --bundle "$RUNNER_TEMP/acceptance"
           retract-studio --help
+          python -m retract.submission_check --out "$RUNNER_TEMP/submission-demo"
       - uses: actions/upload-artifact@v4
         with:
           name: release-wheel-${{ matrix.os }}
           path: |
             dist/*
             ${{ runner.temp }}/acceptance
+            ${{ runner.temp }}/submission-demo
           if-no-files-found: error
   dependency-audit:
     runs-on: ubuntu-latest

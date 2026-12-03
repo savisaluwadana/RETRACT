@@ -56,6 +56,8 @@ class Lab:
         self.plan=None
         self.events=[]
         self.affected=[]
+        self.incident_statuses=None
+        self.revoked_id=None
         self.stale=None
         self.committed=None
         self.tamper=None
@@ -89,6 +91,8 @@ class Lab:
         self.labels[v.id]="primary approval / v2 (revoked)"
         self.affected=self.store.impacted(p)
         self.stale=self.store.execute(self.pending,self.payload)
+        self.incident_statuses=self.store.snapshot().statuses()
+        self.revoked_id=v.id
         self.phase="revoked"
         self._event("Approval revoked; stale action result: "+self.stale)
 
@@ -143,6 +147,8 @@ class Lab:
                     edges.extend({"source":dep,"target":gid} for dep in group)
             return {"phase":self.phase,"revision":self.store.revision(),"nodes":nodes,"edges":edges,
                     "statuses":statuses,"affected":self.affected,"stale_action":self.stale,
+                    "incident_statuses":self.incident_statuses,"revoked_id":self.revoked_id,"revoked_original_id":self.facts["primary approval"],
+                    "store_path":str(self.path.resolve()),
                     "fresh_action":self.committed,"plan":asdict(self.plan) if self.plan else None,
                     "catalog":[asdict(o) for o in self.options],"proof_digest":self.proof["digest"] if self.proof else None,
                     "verified":verify_proof(self.proof) if self.proof else None,
@@ -231,6 +237,7 @@ def main():
         p.error(str(exc))
     lab=Lab(args.data)
     try:
+        lab.command("seed")
         with ThreadingHTTPServer(("127.0.0.1",args.port),handler_for(lab,secrets.token_urlsafe(32))) as server:
             print(f"RETRACT Studio: http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()
