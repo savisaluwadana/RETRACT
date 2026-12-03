@@ -8,3 +8,7 @@ dist/
 *.rl
 *.rl.*
 .retract-lab/
+
+.env
+.env.*
+!.env.example
