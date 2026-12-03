@@ -11,6 +11,7 @@ from .certificates import Certificate
 from .proof import _plan,_options
 from .journal import GENESIS,HistoryError,verify_chain,checked_history
 from .storage import rows,write
+from .policy import PaymentPolicy
 
 def _execute(store,event):
     body=event["body"]
@@ -30,6 +31,10 @@ def _execute(store,event):
     elif kind=="execute":
         if store.execute(Certificate(**p["certificate"]),p["payload"])!="COMMITTED":
             raise HistoryError("replayed action did not commit")
+    elif kind=="configure_payments":
+        store.configure_payments(PaymentPolicy(**p["policy"]),expected_revision=expected)
+    elif kind=="remediate":
+        store.remediate(p["action_id"],p["mode"],expected_revision=expected)
     elif kind=="recover":
         store.apply(_plan(p["plan"]),_options(p["catalog"]),expected_revision=expected)
     else:

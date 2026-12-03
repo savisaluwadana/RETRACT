@@ -13,6 +13,7 @@ from .causal import Graph, PREFIX, ref
 from .certificates import issue, validate, certificate_digest
 from .recovery import optimize, verify
 from .proof import create_proof, parse_proof, verify_proof
+from . import policy as payments
 
 class CausalStore(GraphStore):
     @staticmethod
@@ -76,6 +77,7 @@ class CausalStore(GraphStore):
         payload = json.loads(payload_json)
         payload_hash = digest(payload)
         def command(c):
+            checked_history(c,self._revision(c))
             previous = rows(c, "MATCH (a:SimulatedAction {id: $id}) RETURN a.certificate AS certificate, a.payload_digest AS payload_digest", id=cert.action_id)
             if previous:
                 if len(previous) != 1 or previous[0]["certificate"] != checksum or previous[0]["payload_digest"] != payload_hash:
@@ -84,8 +86,14 @@ class CausalStore(GraphStore):
             revision = self._revision(c)
             if not validate(self._snapshot(c), revision, cert, payload):
                 return "BLOCKED"
+            policy=payments.load(c)
+            if policy is not None:
+                payments.check_execution(c,policy,payload)
             self._bump(c, revision)
             write(c, "MATCH (d:Decision {key: $key}) CREATE (a:SimulatedAction {id: $id, certificate: $certificate, payload_digest: $payload_digest, payload_json: $payload, revision: $revision})-[:AUTHORIZED_BY]->(d)", key=cert.decision, id=cert.action_id, certificate=checksum, payload_digest=payload_hash, payload=payload_json, revision=revision+1)
+            if policy is not None:
+                src,dst,amount=payments.transfer_fields(policy,payload)
+                payments.pair(c,policy,cert.action_id,"TRANSFER",src,dst,amount)
             append(c,revision+1,"execute",{"certificate":asdict(cert),"payload":payload})
             return "COMMITTED"
         return self.worker.run(command)
@@ -102,6 +110,8 @@ class CausalStore(GraphStore):
                 history=checked_history(c,expected_revision)
                 if head(c,expected_revision)!=expected_history_head:
                     raise RevisionConflict("branch parent history changed")
+            if payments.load(c) is not None:
+                payments.require_recovery_ready(c)
             before = self._snapshot(c)
             if not verify(before, plan, options):
                 raise ValueError("invalid repair certificate")
@@ -133,3 +143,57 @@ class CausalStore(GraphStore):
     def history(self):
         """Consistent command journal and live state check in one transaction."""
         return self.worker.run(lambda c: checked_history(c,self._revision(c)))
+
+    def _after_observe(self,c,revision):
+        policy=payments.load(c)
+        if policy is not None:
+            payments.detect(c,policy,self._snapshot(c),revision)
+
+    def configure_payments(self,policy,*,expected_revision):
+        config=canonical(asdict(policy))
+        policy=payments.PaymentPolicy(**json.loads(config))
+        def command(c):
+            if payments.load(c) is not None or payments.actions(c):
+                raise payments.PolicyViolation("policy must be configured once before any action")
+            self._bump(c,expected_revision)
+            write(c,"CREATE (:PaymentPolicy {config_json: $config})",config=config)
+            append(c,expected_revision+1,"configure_payments",{"policy":json.loads(config)})
+            return expected_revision+1
+        return self.worker.run(command)
+
+    def payment_report(self):
+        return self.worker.run(payments.report)
+
+    def remediate(self,action_id,mode,*,expected_revision):
+        if mode not in ("COMPENSATE","ESCALATE"):
+            raise payments.PolicyViolation("unknown remediation mode")
+        def command(c):
+            policy=payments.load(c)
+            if policy is None:
+                raise payments.PolicyViolation("payment policy required")
+            checked_history(c,self._revision(c))
+            matches=[r for r in payments.obligations(c) if r["action_id"]==action_id]
+            if len(matches)!=1:
+                raise payments.PolicyViolation("unknown remediation obligation")
+            current=matches[0]["status"]
+            desired="COMPENSATED" if mode=="COMPENSATE" else "MANUAL_REVIEW"
+            if current==desired:
+                return "ALREADY_"+desired
+            if current!="OPEN":
+                raise payments.PolicyViolation("obligation already resolved or escalated")
+            actions=[a for a in payments.actions(c) if a["id"]==action_id]
+            if len(actions)!=1:
+                raise payments.PolicyViolation("missing original transfer")
+            src,dst,amount=payments.transfer_fields(policy,json.loads(actions[0]["payload"]))
+            if mode=="COMPENSATE":
+                if dst not in policy.reversible_destinations:
+                    raise payments.PolicyViolation("irreversible transfer requires manual review")
+                if payments.balances(policy,payments.postings(c))[dst]<amount:
+                    raise payments.PolicyViolation("insufficient counterparty funds for compensation")
+            self._bump(c,expected_revision)
+            if mode=="COMPENSATE":
+                payments.pair(c,policy,action_id,"COMPENSATION",dst,src,amount)
+            write(c,"MATCH (r:Remediation {action_id: $id}) SET r.status = $status, r.resolved_revision = $revision",id=action_id,status=desired,revision=expected_revision+1)
+            append(c,expected_revision+1,"remediate",{"action_id":action_id,"mode":mode})
+            return desired
+        return self.worker.run(command)

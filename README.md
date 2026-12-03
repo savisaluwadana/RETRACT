@@ -78,3 +78,9 @@ python -m retract.history --db agent.rl fork --at 6 --out branch.rl
 
 See [history and branch semantics](docs/history.md). Existing nonempty
 pre-journal databases must be regenerated for journal-enabled mutations.
+
+## Policy-aware simulated payments
+
+Run `python -m retract.payment_demo --db payments.rl` to see committed
+transfer remediation, reversible compensation, irreversible escalation and
+native journal replay. See [payment policy semantics](docs/payment-policy.md).

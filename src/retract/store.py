@@ -44,6 +44,10 @@ class GraphStore:
     def revision(self):
         return self.worker.run(self._revision)
 
+    def _after_observe(self,c,revision):
+        if rows(c,"MATCH (p:PaymentPolicy) RETURN p.config_json AS config"):
+            raise ValueError("payment-enabled databases require CausalStore for observations")
+
     def observe(self, key, value, status=Status.VALID, *, expected_revision):
         if not key:
             raise ValueError("empty fact key")
@@ -63,12 +67,15 @@ class GraphStore:
             write(c, "MATCH (f:Fact {key: $key}) CREATE (f)-[:CURRENT]->(v:FactVersion {id: $id, version: $version, value_json: $value, status: $status})", key=key, id=e.id, version=version, value=payload, status=status.value)
             if old:
                 write(c, "MATCH (n:FactVersion {id: $new}), (o:FactVersion {id: $old}) CREATE (n)-[:SUPERSEDES]->(o)", new=e.id, old=old[0]["id"])
+            self._after_observe(c,expected_revision+1)
             append(c,expected_revision+1,"observe",{"key":key,"value":json.loads(payload),"status":status.value})
             return e
         return self.worker.run(command)
 
     def register(self, decision: Decision, *, expected_revision):
         def command(c):
+            if rows(c,"MATCH (p:PaymentPolicy) RETURN p.config_json AS config"):
+                raise ValueError("payment-enabled databases require CausalStore for decisions")
             self._bump(c, expected_revision)
             if rows(c, "MATCH (d:Decision {key: $key}) RETURN d.key AS key", key=decision.key):
                 raise ValueError("decision already exists")
