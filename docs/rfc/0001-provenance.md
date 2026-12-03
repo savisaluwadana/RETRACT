@@ -176,3 +176,24 @@ adapter must explicitly submit entity corrections where appropriate. External
 MCP ingestion and reliable source revalidation are PR #16. Portable guard/query
 proofs, nested output replacement, and projection allowlists remain separate
 follow-ups before the final procurement benchmark. No external atomicity claim.
+
+Example (all data synthetic):
+
+```python
+middleware.collection_snapshot("collection://suppliers", sequence=1, members={
+    "supplier-a": {"region": "EU", "status": "APPROVED", "unit_price": "42.50"}
+})
+with middleware.scope("procurement") as scope:
+    suppliers = scope.query_ref("collection://suppliers", filters=[
+        {"guard_version": "1.0", "type": "equals", "path": "$.region", "expected": "EU"},
+        {"guard_version": "1.0", "type": "equals", "path": "$.status", "expected": "APPROVED"}
+    ])
+    scope.guard(suppliers, {"guard_version": "1.0", "type": "query_invariant",
+        "aggregate": "min", "field": "unit_price", "baseline": "42.50",
+        "condition": "gte", "selected_id": "supplier-a"})
+    scope.record("supplier-selection", action_intent={"simulated": True},
+                 output={"selected": "supplier-a"})
+middleware.collection_changed("collection://suppliers", sequence=2,
+    member_id="supplier-new", value={"region": "EU", "status": "APPROVED", "unit_price": "40.00"})
+# The supplier-selection decision is now invalid; fresh authorization is blocked.
+```
