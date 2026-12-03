@@ -57,8 +57,13 @@ class CausalStore(GraphStore):
     def impacted(self, evidence_id):
         return sorted(self.snapshot().affected([evidence_id]))
 
-    def certificate(self, action_id, decision, payload):
-        return self.worker.run(lambda c: issue(self._snapshot(c), self._revision(c), action_id, decision, payload))
+    def certificate(self, action_id, decision, payload, *, expected_revision=None):
+        def command(c):
+            revision=self._revision(c)
+            if expected_revision is not None and revision!=expected_revision:
+                raise RevisionConflict("agent context changed before authorization")
+            return issue(self._snapshot(c), revision, action_id, decision, payload)
+        return self.worker.run(command)
 
     def execute(self, cert, payload):
         """Commit only a local simulated record, atomically with validation."""
