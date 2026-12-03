@@ -49,3 +49,20 @@ def test_payment_and_agent_labs_independent(tmp_path):
         assert lab.store.history()==head
     finally:
         lab.close()
+
+def test_modified_branch_cannot_promote(tmp_path):
+    lab=Lab(tmp_path)
+    try:
+        for command in ("seed","revoke","plan","branch-backup"):
+            lab.command(command)
+        branch=lab.mission.branches["backup-review"]["branch"]
+        head=lab.store.history()
+        with CausalStore(branch.path) as child:
+            child.observe("extra",True,expected_revision=child.revision())
+        with pytest.raises(ValueError,match="branch changed"):
+            lab.command("promote-branch")
+        assert lab.store.history()==head
+        lab.command("branch-backup")
+        assert lab.command("promote-branch")["verified"]
+    finally:
+        lab.close()

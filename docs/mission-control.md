@@ -26,3 +26,7 @@ deployment, multi-user access, arbitrary file paths or remote tool execution.
 Native and Chromium tests exercise both original and extended flows. The CI
 artifact includes desktop and mobile screenshots; a passing automated
 browser test is not a substitute for a human visual review.
+
+Promotion additionally rejects a branch whose verified journal head changed after
+comparison, requiring a fresh branch. The parent gate checks its own head and
+revision atomically even if another mutation occurs between comparison and apply.

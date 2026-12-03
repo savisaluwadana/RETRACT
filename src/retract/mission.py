@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 from .causal_store import CausalStore
 from .domain import Decision,Status
-from .history import fork,compare,promote,replay,verify_replay
+from .history import fork,compare,replay,verify_replay
 from .policy import PaymentPolicy,PolicyViolation
 from .llm_demo import run as run_agent
 from .agent import deterministic_agent
@@ -65,6 +65,8 @@ class Mission:
             comparison=compare(lab.store,b)
             if comparison["parent_is_stale"]:
                 raise ValueError("stale branch")
+            if comparison["branch_head"]!=entry["comparison"]["branch_head"] or comparison["branch_revision"]!=b.parent_revision+1:
+                raise ValueError("branch changed after comparison; recreate it")
             # Promote through the complete-catalog parent plan atomically.
             revision=lab.store.apply(lab.plan,lab.options,expected_revision=b.parent_revision,expected_history_head=b.parent_head)
             lab.proof=lab.store.recovery_proof(revision)
