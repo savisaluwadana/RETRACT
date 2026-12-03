@@ -96,3 +96,13 @@ See [model integration and limitations](docs/llm.md).
 Mission Control now includes historical revision inspection, native branch
 comparison, verified optimal promotion, interactive payment remediation and
 an agent challenge. See [Mission Control guide](docs/mission-control.md).
+
+## Reproducible benchmarks
+
+```sh
+python -m retract.bench --sizes 100,1000,10000
+python -m retract.native_bench --sizes 20,100 --repeats 3
+```
+
+See [benchmark methodology and limitations](docs/benchmarks.md). Native
+writes include the complete journal checks; no benchmark shortcut is used.

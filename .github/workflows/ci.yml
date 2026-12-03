@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pytest
-      - run: PYTHONPATH=src python -m pytest -q tests/test_domain.py tests/test_causal.py tests/test_bench.py tests/test_proof.py tests/test_policy.py tests/test_llm.py
+      - run: PYTHONPATH=src python -m pytest -q tests/test_domain.py tests/test_causal.py tests/test_bench.py tests/test_proof.py tests/test_policy.py tests/test_llm.py tests/test_reliability.py
       - run: PYTHONPATH=src python -m retract.bench > benchmark.json
       - uses: actions/upload-artifact@v4
         with:
@@ -51,6 +51,16 @@ jobs:
       - run: python -m retract.llm_demo --db model-demo.rl --proof model-proof.json --trace model-trace.json
       - run: python -m retract.proof model-proof.json --db model-demo.rl
       - run: python -m retract.history --db model-demo.rl verify
+      - run: python -m retract.native_bench --sizes 20,100 --repeats 3 > native-benchmark.json
+      - name: Print measured native benchmark summary
+        run: |
+          python - <<'PY'
+          import json
+          data=json.load(open("native-benchmark.json"))
+          for entry in data["aggregates"]:
+              print("NATIVE_BENCH",json.dumps({k:v["p50_ns"] if isinstance(v,dict) else v for k,v in entry.items()},sort_keys=True))
+          print("NATIVE_CORRECT",all(m["correct"] and m["reopened"] for m in data["samples"]),len(data["samples"]))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: verified-native-recovery
@@ -69,3 +79,4 @@ jobs:
             model-demo.rl
             model-proof.json
             model-trace.json
+            native-benchmark.json
