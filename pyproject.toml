@@ -1,13 +1,22 @@
 [build-system]
-requires = ["setuptools>=70"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "retract-engine"
 version = "0.1.0"
 description = "Graph-native causal recovery infrastructure"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = ["graph", "causal-recovery", "agents", "relate"]
+classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Python :: 3.12", "Topic :: Software Development :: Libraries"]
 requires-python = ">=3.12"
 dependencies = ["relate-db==1.5.0"]
+
+[project.urls]
+Repository = "https://github.com/savisaluwadana/RETRACT"
+Issues = "https://github.com/savisaluwadana/RETRACT/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
@@ -15,6 +24,7 @@ dev = ["pytest>=8,<10"]
 [project.scripts]
 retract = "retract.cli:main"
 retract-studio = "retract.studio:main"
+retract-release = "retract.release_bundle:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

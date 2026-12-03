@@ -1,27 +1,18 @@
 # Milestone contract
 
-M0: Native Relate installation, rollback, persistence/reopen and thread ownership.
-M1: Versioned facts, revision checks, explicit justification graph, basic CLI.
-M2: Transitive dependency DAG, cycle rejection, incremental correction, oracle.
-M3: Decision certificates, guarded simulated action execution, idempotency.
-M4: Exact finite recovery search, independent verifier, cost and invariant checks.
-M5: Portable execution capsules, reproducible benchmark and interactive challenges.
+PR #1–5 delivered native graph persistence, causal recovery, independent proof,
+initial studio and SDK; PR #6 added history and branches; PR #7 added policy
+and compensation; PR #8 added optional live-model adapters; PR #9 integrated
+Mission Control; PR #10 added native performance and reliability gates.
+PR #11 prepares v0.1.0 for release.
 
-M0/M1 are not accepted until native CI passes. M1 currently supports one graph
-and decisions depending only on pinned fact versions. Decision versioning,
-command idempotency, policy constraints and expiry are deferred to later gates.
+The PR #10 baseline reported 173 passing tests. Final acceptance requires
+the release commit's own tests, clean packages and human acceptance. See
+[release checklist](release.md) and [architecture](architecture.md).
 
-## Design constraints
-
-* Relate is authoritative; no substitute database or silent in-memory fallback.
-* All mutations serialize with expected revision validation inside the transaction.
-* Failed commands roll back all their writes.
-* Explicit dependencies only; missing evidence fails closed.
-* No real external financial effects.
-* No claim of optimality outside an exhaustively verified finite search space.
-* Independent verification and real benchmark results precede submission.
-
-## Next acceptance gate
-
-Compare incremental transitive invalidation to full topological recomputation
-on generated DAGs; preserve independent justifications and reject cycles.
+Design constraints: native Relate is authoritative; one owning transaction
+worker; explicit evidence dependencies; no real external effects; finite
+catalog optimality only; independent proof and replay; report measurements
+and limitations honestly. No immutable decision output versioning,
+distributed consistency, production policy engine or authenticated evidence
+is claimed.
