@@ -15,6 +15,7 @@ from .domain import Decision, Status, digest
 from .recovery import Option
 from .proof import verify_proof
 from .bench import measure
+from .mission import Mission
 
 class Lab:
     def __init__(self, directory):
@@ -27,9 +28,11 @@ class Lab:
         self.plan=None
         self.events=[]
         self.path=None
+        self.mission=Mission(self.directory)
 
     def close(self):
         with self.lock:
+            self.mission.close()
             if self.store is not None:
                 self.store.close()
                 self.store=None
@@ -42,7 +45,10 @@ class Lab:
         self.events.append({"revision":self.store.revision(),"message":message})
 
     def seed(self):
-        self.close()
+        if self.store is not None:
+            self.store.close()
+            self.store=None
+        self.mission.reset_causal()
         self.phase="empty"
         self.path=self.directory/(uuid4().hex+".rl")
         self.store=CausalStore(self.path)
@@ -122,7 +128,7 @@ class Lab:
     def state(self):
         with self.lock:
             if self.store is None or self.phase=="empty":
-                return {"phase":"empty","nodes":[],"edges":[],"events":[]}
+                return {"phase":"empty","nodes":[],"edges":[],"events":[],"mission":self.mission.state(self)}
             graph=self.store.snapshot()
             statuses=graph.statuses()
             nodes=[{"id":key,"label":self.labels.get(key,key),"kind":"evidence","status":value} for key,value in sorted(graph.facts.items())]
@@ -140,14 +146,15 @@ class Lab:
                     "fresh_action":self.committed,"plan":asdict(self.plan) if self.plan else None,
                     "catalog":[asdict(o) for o in self.options],"proof_digest":self.proof["digest"] if self.proof else None,
                     "verified":verify_proof(self.proof) if self.proof else None,
-                    "tampered_verified":self.tamper,"events":list(self.events)}
+                    "tampered_verified":self.tamper,"events":list(self.events),"mission":self.mission.state(self)}
 
     def command(self, name):
         with self.lock:
             methods={"seed":self.seed,"revoke":self.revoke,"plan":self.optimize,"apply":self.apply,"commit":self.commit,"tamper":self.attack}
-            if name not in methods:
-                raise ValueError("unknown command")
-            methods[name]()
+            if name in methods:
+                methods[name]()
+            else:
+                self.mission.command(self,name)
             return self.state()
 
 def handler_for(lab, token):
@@ -171,12 +178,21 @@ def handler_for(lab, token):
             if not self._local():
                 return self._send({"error":"local host only"},status=403)
             try:
-                assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/studio.css":("studio.css","text/css; charset=utf-8")}
+                assets={"/":("index.html","text/html; charset=utf-8"),"/studio.js":("studio.js","text/javascript; charset=utf-8"),"/studio.css":("studio.css","text/css; charset=utf-8"),"/mission.js":("mission.js","text/javascript; charset=utf-8")}
                 if self.path in assets:
                     filename,mime=assets[self.path]
                     return self._send(files("retract").joinpath("web",filename).read_bytes(),mime)
                 if self.path=="/api/state":
                     return self._send({"token":token,"state":lab.state()})
+                if self.path.startswith("/api/history/"):
+                    raw=self.path.rsplit("/",1)[-1]
+                    if not raw.isascii() or not raw.isdecimal() or len(raw)>8:
+                        return self._send({"error":"invalid revision"},status=400)
+                    with lab.lock:
+                        try:
+                            return self._send(lab.mission.inspect(lab,int(raw)))
+                        except ValueError as exc:
+                            return self._send({"error":str(exc)},status=409)
                 if self.path=="/api/proof":
                     with lab.lock:
                         if lab.proof is None:

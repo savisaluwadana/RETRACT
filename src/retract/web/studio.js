@@ -40,7 +40,7 @@ function render(){
  $("valid").textContent=vals.length?vals.filter(v=>v==="VALID").length:"—";
  $("invalid").textContent=vals.length?vals.filter(v=>v!=="VALID").length:"—";
  $("stale").textContent=state.stale_action||"—";
- commands.forEach(b=>b.disabled=busy||!(allowed[state.phase]||[]).includes(b.dataset.command));
+ commands.forEach(b=>b.disabled=busy||!((allowed[state.phase]||[]).includes(b.dataset.command)||missionAllowed(state,b.dataset.command)));
  $("bench").disabled=busy;
  $("download").hidden=!state.proof_digest;
  renderGraph();
@@ -55,6 +55,7 @@ function render(){
   if(state.fresh_action)line(r,"Fresh action",state.fresh_action);
  }
  const log=$("events");log.replaceChildren();for(const e of state.events||[])element("li","r"+e.revision+" · "+e.message,log);
+ renderMission(state,busy);
 }
 async function request(path,post=false){
  const response=await fetch(path,post?{method:"POST",headers:{"X-Retract-Token":token}}:{});
@@ -72,5 +73,6 @@ $("bench").addEventListener("click",async()=>{
  try{const data=await request("/api/bench",true);out.replaceChildren();const table=element("table","",out);const head=element("tr","",element("thead","",table));["Size","Workload","Affected","Reduction","Incremental ms","Full ms","Correct"].forEach(x=>element("th",x,head));const body=element("tbody","",table);for(const m of data.measurements){const tr=element("tr","",body);[m.size,m.workload,m.affected,(100*m.reduction).toFixed(1)+"%",(m.incremental_ns/1e6).toFixed(3),(m.full_ns/1e6).toFixed(3),m.correct?"YES":"NO"].forEach(x=>element("td",String(x),tr))}}
  catch(e){out.textContent=e.message}finally{busy=false;render()}
 });
+initMission();
 render();
 request("/api/state").then(data=>{token=data.token;state=data.state;busy=false;render()}).catch(e=>{$("error").textContent=e.message;render()});

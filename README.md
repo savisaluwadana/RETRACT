@@ -92,3 +92,7 @@ payment challenge. Use `--provider ollama --model MODEL` or
 `--provider openai --model MODEL` for real proposal selection. Models cannot
 modify evidence or execute tools; deterministic native gates remain authoritative.
 See [model integration and limitations](docs/llm.md).
+
+Mission Control now includes historical revision inspection, native branch
+comparison, verified optimal promotion, interactive payment remediation and
+an agent challenge. See [Mission Control guide](docs/mission-control.md).

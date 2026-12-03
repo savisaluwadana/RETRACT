@@ -26,3 +26,7 @@ python -m pip install playwright
 python -m playwright install chromium
 python -m pytest -q tests/test_studio_browser.py
 ```
+
+See [Mission Control](mission-control.md) for the additional history, branch,
+financial and agent panels. The persisted journal is separate from the
+original transient session messages.
