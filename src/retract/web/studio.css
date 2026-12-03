@@ -43,3 +43,28 @@ button.primary:disabled{background:#242429;color:#A1A1AA;border-color:#3F3F46;op
 #agent-lab .model-bar{margin:18px 0 0}#agent-lab .model-actions button{font-size:13px}
 @media(max-width:1100px){.incident-hero{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:650px){.incident-hero{padding:16px;gap:14px}.incident-results{gap:5px}.incident-results article{padding:8px}.incident-results small{font-size:9px;letter-spacing:0}.incident-results span{font-size:10px}.path-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.path-node::after{display:none}.path-node strong{font-size:12px}.demo-actions button{width:100%;text-align:center}}
+
+/* Keep the incident and native dependencies together on the first desktop view. */
+.graphbox{min-height:0}
+.graphbox svg{min-width:880px}
+@media(min-width:1101px){
+ main{padding-top:22px}
+ .intro{display:flex;align-items:end;gap:10px 28px;flex-wrap:wrap;margin-bottom:16px}
+ .intro .eyebrow{flex-basis:100%;margin:0}
+ .intro h1{font-size:38px}
+ .intro p:last-child{flex:1;min-width:280px;margin:0;max-width:580px}
+ .incident-hero{padding:16px 20px;gap:16px;margin-bottom:12px}
+ .incident-hero p:not(.eyebrow){margin-bottom:10px}
+ .incident-hero h2{margin-bottom:6px}
+ .demo-actions button{padding:8px 14px}
+ .incident-path{padding:12px 16px;margin-bottom:12px}
+ .incident-path .heading h2{margin-bottom:0}
+ .incident-path .eyebrow{margin-bottom:0}
+ .path-grid{margin:7px 0}
+ .path-node{padding:6px 10px;gap:1px}
+ .incident-workspace{grid-template-columns:minmax(0,1fr) 248px}
+ .incident-workspace .panel{padding:14px}
+ .incident-workspace .graphbox{margin-top:8px;padding:4px}
+ .incident-workspace .steps{gap:6px;margin:10px 0}
+ .incident-workspace .steps button{padding:7px 8px}
+}
