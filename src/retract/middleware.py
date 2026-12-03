@@ -18,6 +18,12 @@ class ReadResult:
     trust_tier: str = "native"
     query_signature: str | None = None
     revalidation: dict | None = None
+    capture_content: bool = False
+
+@dataclass(frozen=True)
+class ObservedValue:
+    observation_id: str
+    value: object
 
 def _owner():
     try: task=asyncio.current_task()
@@ -26,8 +32,11 @@ def _owner():
 
 def _identity(read):
     content=hash_json(read.value)
-    return {"resource_uri":read.resource_uri,"version_token":content if read.trust_tier=="snapshot" else read.version_token,
+    result={"resource_uri":read.resource_uri,"version_token":content if read.trust_tier=="snapshot" else read.version_token,
             "content_hash":content,"trust_tier":read.trust_tier,"query_signature":read.query_signature,"revalidation":read.revalidation}
+    if read.capture_content:
+        result["content"]=json.loads(canonical_bytes(read.value))
+    return result
 
 class Middleware:
     def __init__(self,client):
@@ -75,34 +84,45 @@ class Middleware:
 
 class Scope:
     def __init__(self,middleware,sid,owner):
-        self.middleware=middleware; self.id=sid; self.owner=owner; self.reads=[]; self.sealed=False; self.failed=False
+        self.middleware=middleware; self.id=sid; self.owner=owner; self.reads=[]; self.sealed=False; self.failed=False; self.guards={}; self.handles={}
 
     def _check(self):
         if self.middleware._active.get() is not self or self.owner!=_owner() or self.sealed or self.failed:
             raise ContractError("no active unsealed scope owned by this task")
 
     def observe(self,read):
+        return self.observe_ref(read).value
+
+    def observe_ref(self,read):
         self._check()
         if not isinstance(read,ReadResult): raise TypeError("tool must return ReadResult")
         oid=uuid4().hex
         # Freeze the value before exposing it to the caller.
         value=json.loads(canonical_bytes(read.value))
-        self.middleware._emit("ResourceObserved",scope_id=self.id,observation_id=oid,**_identity(ReadResult(read.resource_uri,value,read.version_token,read.trust_tier,read.query_signature,read.revalidation)))
+        self.middleware._emit("ResourceObserved",scope_id=self.id,observation_id=oid,**_identity(ReadResult(read.resource_uri,value,read.version_token,read.trust_tier,read.query_signature,read.revalidation,read.capture_content)))
         self.reads.append(oid)
-        return value
+        handle=ObservedValue(oid,value)
+        self.handles[oid]=handle
+        return handle
 
     def read(self,tool,*args,**kwargs):
+        return self.read_ref(tool,*args,**kwargs).value
+
+    def read_ref(self,tool,*args,**kwargs):
         self._check()
         try:
-            return self.observe(tool(*args,**kwargs))
+            return self.observe_ref(tool(*args,**kwargs))
         except BaseException:
             self.failed=True
             raise
 
     async def aread(self,tool,*args,**kwargs):
+        return (await self.aread_ref(tool,*args,**kwargs)).value
+
+    async def aread_ref(self,tool,*args,**kwargs):
         self._check()
         try:
-            return self.observe(await tool(*args,**kwargs))
+            return self.observe_ref(await tool(*args,**kwargs))
         except BaseException:
             self.failed=True
             raise
@@ -113,8 +133,17 @@ class Scope:
         d=state.decisions[decision_id]
         return self.observe(ReadResult("decision://"+decision_id,output,str(d["revision"])))
 
+    def guard(self,observation,definition):
+        self._check()
+        from .guards import validate_guard
+        if not isinstance(observation,ObservedValue) or self.handles.get(observation.observation_id) is not observation:
+            raise ContractError("observation handle does not belong to this scope")
+        guard=json.loads(canonical_bytes(definition))
+        validate_guard(guard)
+        self.guards.setdefault(observation.observation_id,[]).append(guard)
+
     def record(self,decision_id,*,action_intent,output):
         self._check()
         self.middleware._emit("DecisionRecorded",scope_id=self.id,decision_id=decision_id,action_intent=action_intent,
-            dependencies=[{"observation_id":oid,"guards":[]} for oid in self.reads],output_hash=hash_json(output))
+            dependencies=[{"observation_id":oid,"guards":self.guards.get(oid,[])} for oid in self.reads],output_hash=hash_json(output))
         self.sealed=True
