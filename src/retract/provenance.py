@@ -143,9 +143,18 @@ def apply_event(store,event,*,expected_revision):
                 d=state.decisions.get(item["decision_id"])
                 result["outcome"]="BLOCKED"
                 if (d is not None and d["revision"] is not None and state.scopes[d["scope_id"]]["status"]=="committed"
-                    and item["revision_token"]==expected_revision and canonical(item["action_intent"])==canonical(d["action_intent"])):
+                    and item["revision_token"]==expected_revision and canonical(item["action_intent"])==canonical(d["action_intent"])
+                    and all(state.observations[dep["observation_id"]]["resource"]==state.resources[state.observations[dep["observation_id"]]["resource"]["identity"]["resource_uri"]] for dep in d["dependencies"])):
                     graph=store._snapshot(c)
-                    if graph.statuses().get(decision_key(item["decision_id"]))==Status.VALID:
+                    expected_deps=set()
+                    for dep in d["dependencies"]:
+                        resource=state.observations[dep["observation_id"]]["resource"]
+                        uri=resource["identity"]["resource_uri"]
+                        expected_deps.add(Evidence(resource_key(uri),resource["generation"],"",Status.VALID).id)
+                        if uri.startswith("decision://"):
+                            expected_deps.add(ref(decision_key(uri[len("decision://"):])))
+                    if (graph.groups.get(decision_key(item["decision_id"]))==(tuple(sorted(expected_deps)),)
+                        and graph.statuses().get(decision_key(item["decision_id"]))==Status.VALID):
                         cert=issue(graph,revision,item["action_id"],decision_key(item["decision_id"]),item["action_intent"])
                         result.update(outcome="AUTHORIZED",certificate=asdict(cert))
         append(c,revision,"provenance",{"event":e,"result":result})
