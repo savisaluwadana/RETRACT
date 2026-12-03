@@ -8,6 +8,7 @@ from .domain import Decision, Evidence, Status
 from .recovery import Option, Plan, apply_options, verify
 from .storage import rows
 from .proof import write_proof
+from . import history as timeline
 
 @dataclass(frozen=True)
 class ProposedRecovery:
@@ -142,6 +143,21 @@ class RetractClient:
 
     def export_proof(self,revision,path):
         write_proof(path,self.proof(revision))
+
+    def history(self):
+        return self._store.history()
+
+    def verify_history(self):
+        return timeline.verify_replay(self._store)
+
+    def fork(self,destination,*,at_revision=None):
+        return timeline.fork(self._store,destination,at_revision=at_revision)
+
+    def compare_branch(self,branch):
+        return timeline.compare(self._store,branch)
+
+    def promote_branch(self,branch):
+        return timeline.promote(self._store,branch)
 
     def close(self):
         self._store.close()

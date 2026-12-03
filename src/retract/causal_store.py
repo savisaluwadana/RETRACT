@@ -3,7 +3,9 @@
 Graph snapshots are reconstructed from persisted relationship queries within the
 same owning-thread transaction. No secondary database or mutable graph cache.
 """
+from dataclasses import asdict
 from .store import GraphStore, RevisionConflict
+from .journal import append, checked_history, head, HistoryError
 from .domain import Decision, Status, digest, canonical
 from .storage import rows, write
 from .causal import Graph, PREFIX, ref
@@ -49,6 +51,7 @@ class CausalStore(GraphStore):
             Graph(graph.facts, {**graph.groups, decision.key: decision.groups}).order()
             write(c, "CREATE (:Decision {key: $key})", key=decision.key)
             self._write_groups(c, decision.key, decision.groups, expected_revision+1)
+            append(c,expected_revision+1,"register",{"key":decision.key,"groups":decision.groups})
         self.worker.run(command)
 
     def decision_status(self, key):
@@ -80,16 +83,22 @@ class CausalStore(GraphStore):
                 return "BLOCKED"
             self._bump(c, revision)
             write(c, "MATCH (d:Decision {key: $key}) CREATE (a:SimulatedAction {id: $id, certificate: $certificate, payload_digest: $payload_digest, payload_json: $payload, revision: $revision})-[:AUTHORIZED_BY]->(d)", key=cert.decision, id=cert.action_id, certificate=checksum, payload_digest=payload_hash, payload=canonical(payload), revision=revision+1)
+            append(c,revision+1,"execute",{"certificate":asdict(cert),"payload":payload})
             return "COMMITTED"
         return self.worker.run(command)
 
     def plan(self, targets, options, limit=10000):
         return self.worker.run(lambda c: (self._revision(c), optimize(self._snapshot(c), targets, options, limit)))
 
-    def apply(self, plan, options, *, expected_revision):
+    def apply(self, plan, options, *, expected_revision, expected_history_head=None):
+        options=tuple(options)
         def command(c):
             if self._revision(c) != expected_revision:
                 raise RevisionConflict("stale repair revision")
+            if expected_history_head is not None:
+                history=checked_history(c,expected_revision)
+                if head(c,expected_revision)!=expected_history_head:
+                    raise RevisionConflict("branch parent history changed")
             before = self._snapshot(c)
             if not verify(before, plan, options):
                 raise ValueError("invalid repair certificate")
@@ -102,6 +111,7 @@ class CausalStore(GraphStore):
                 self._write_groups(c, o.decision, o.groups, expected_revision+1)
             proof = create_proof(before, self._snapshot(c), plan, options, expected_revision)
             write(c, "CREATE (:RecoveryRecord {revision: $revision, graph_digest: $graph, catalog_digest: $catalog, selected_json: $selected, cost: $cost, result: $status, proof_digest: $proof_digest, proof_json: $proof})", revision=expected_revision+1, graph=plan.graph_digest, catalog=plan.catalog_digest, selected=canonical(plan.selected), cost=plan.cost, status=plan.status, proof_digest=proof["digest"], proof=canonical(proof))
+            append(c,expected_revision+1,"recover",{"plan":asdict(plan),"catalog":[asdict(o) for o in options]})
             return expected_revision+1
         return self.worker.run(command)
 
@@ -116,3 +126,7 @@ class CausalStore(GraphStore):
                 raise ValueError("persisted proof failed verification")
             return proof
         return self.worker.run(command)
+
+    def history(self):
+        """Consistent command journal and live state check in one transaction."""
+        return self.worker.run(lambda c: checked_history(c,self._revision(c)))

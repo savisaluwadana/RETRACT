@@ -64,3 +64,17 @@ python -m retract.proof agent-proof.json --db agent.rl
 
 The included policy agent is deterministic; external models may implement the
 same proposal interface. No arbitrary external actions are executed.
+
+## Time Machine and counterfactual branches
+
+New databases persist a transactional command journal. Reconstruct and verify
+historical execution in a separate native Relate database:
+
+```sh
+python -m retract.history --db agent.rl verify
+python -m retract.history --db agent.rl replay --at 6 --out historical.rl
+python -m retract.history --db agent.rl fork --at 6 --out branch.rl
+```
+
+See [history and branch semantics](docs/history.md). Existing nonempty
+pre-journal databases must be regenerated for journal-enabled mutations.
