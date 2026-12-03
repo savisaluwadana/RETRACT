@@ -14,6 +14,7 @@ FIELDS={
  "CollectionSnapshot":{"collection_uri","sequence","members"},
  "CollectionChanged":{"collection_uri","sequence","member_id","value"},
  "QueryObserved":{"scope_id","observation_id","collection_uri","filter"},
+ "DecisionOutputReplaced":{"decision_id","replacement_id","previous_output_revision","output_hash"},
 }
 class ContractError(ValueError):
     pass
@@ -100,6 +101,12 @@ def parse_event(value):
     allowed=FIELDS[kind]
     if kind in ("ResourceObserved","ResourceChanged") and "content" in p:
         allowed=allowed|{"content"}
+    if kind in ("ResourceObserved","ResourceChanged") and "capture_mode" in p:
+        allowed=allowed|{"capture_mode"}
+        if p["capture_mode"]=="projected": allowed=allowed|{"projection_paths"}
+        elif p["capture_mode"]!="full": raise ContractError("invalid capture mode")
+        if "content" not in p: raise ContractError("capture requires content")
+    if kind=="DecisionOutputReplaced" and "content" in p: allowed=allowed|{"content"}
     if kind=="ResourceChanged" and "guard_diagnostics_version" in p:
         if p["guard_diagnostics_version"]!="1.0": raise ContractError("invalid diagnostics version")
         allowed=allowed|{"guard_diagnostics_version"}
@@ -110,8 +117,20 @@ def parse_event(value):
     if kind=="ScopeOpened" and p["parent_scope_id"] is not None: _identifier(p["parent_scope_id"])
     if kind in ("ResourceObserved","ResourceChanged"):
         _resource(p)
-        if "content" in p and hash_json(p["content"])!=p["content_hash"]:
-            raise ContractError("content hash mismatch")
+        if "content" in p:
+            if p.get("capture_mode")=="projected":
+                from .projections import normalize_paths,project,projected_hash
+                paths=normalize_paths(p["projection_paths"])
+                if paths!=p["projection_paths"] or type(p["content"]) is not dict or project(p["content"],paths)!=p["content"]:
+                    raise ContractError("invalid projected content")
+                digest=projected_hash(p["content"],paths)
+            else: digest=hash_json(p["content"])
+            if digest!=p["content_hash"]: raise ContractError("content hash mismatch")
+    if kind=="DecisionOutputReplaced":
+        _identifier(p["replacement_id"]); _hash(p["output_hash"])
+        if type(p["previous_output_revision"]) is not int or p["previous_output_revision"]<1:
+            raise ContractError("invalid previous output revision")
+        if "content" in p and hash_json(p["content"])!=p["output_hash"]: raise ContractError("output hash mismatch")
     if kind=="ResourceChanged": _hash(p["previous_fingerprint"])
     if kind=="ScopeClosed" and p["status"] not in ("committed","aborted"): raise ContractError("invalid scope status")
     if kind=="DecisionRecorded":

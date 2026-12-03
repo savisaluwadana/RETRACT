@@ -157,6 +157,15 @@ class RetractClient:
     def remediate(self,action_id,mode,*,expected_revision=None):
         return self._store.remediate(action_id,mode,expected_revision=self.revision if expected_revision is None else expected_revision)
 
+    def export_provenance_proof(self,path):
+        """Export a complete provenance-only witness, verified without Relate."""
+        from .provenance_proof import build
+        from .events import canonical_bytes
+        proof=build(self.history())
+        with Path(path).open("xb") as f:
+            f.write(canonical_bytes(proof)+b"\n")
+        return proof
+
     def history(self):
         return self._store.history()
 

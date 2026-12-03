@@ -197,3 +197,52 @@ middleware.collection_changed("collection://suppliers", sequence=2,
     member_id="supplier-new", value={"region": "EU", "status": "APPROVED", "unit_price": "40.00"})
 # The supplier-selection decision is now invalid; fresh authorization is blocked.
 ```
+
+## PR #16: provenance hardening
+
+The transport-independent reducer lives in provenance_state.py; native writes
+are confined to provenance.py. DecisionOutputReplaced copies a newer, valid,
+committed scoped decision's dependencies and intent into an existing logical
+identity, with compare-and-set on the old output revision. The replacement is
+an explicit trusted operator operation, not automatic optimization. Cycles
+and invalid replacements fail closed. Direct consumer edges advance only for
+identical output hashes or passing declared output guards with hash-bound
+preimages; the native child decision dependency is always required. Intermediate
+parents keep their own output identity and their validity propagates through
+native DAG evaluation. Failed edges are not resurrected by later changes.
+
+ReadResult.projection_paths selects up to 64 distinct scalar leaf paths. The
+adapter exposes only that projection and persists only its preimage; the digest
+commits to capture_mode, sorted paths and projected value. Missing or non-scalar
+fields are omitted; guards must reference a listed path and fail on missing
+values. Correction with a different projection contract cannot preserve old
+guards. Unguarded projected reads are explicitly reported in DecisionRecorded
+results. Full capture remains opt-in. Recipes, URIs, decision outputs, intents
+and collection payloads can still contain sensitive data; pre-project collection
+rows at the trusted source. No general DLP or PII detection is claimed.
+
+### Portable provenance witness v2
+
+RetractClient.export_provenance_proof(path) exclusively creates a complete
+witness of a dedicated provenance history (including its authorized local
+simulated execution events). python -m retract.provenance_proof path verifies
+it with the standard library alone; optional --expected-digest and
+--expected-head pin externally trusted commitments. The verifier reconstructs
+resource versions, scopes, guard/query evaluations, collection health,
+nested replacement, certificates and final decision statuses; it compares
+every claimed event result and uses the independent DAG status oracle.
+Canonical witness hashes bind observations, guard definitions and collection
+sequences. Missing preimages fail closed; legitimate quarantined witnesses
+are valid proofs of blocked/unavailable evidence. Limits: 4096 events, 16 MiB.
+Mixed legacy/payment/recovery histories are explicitly unsupported. Native
+state commitments are chain-bound but not reconstructed as physical Relate
+state digests by this verifier. The reducer/guard semantics are shared pure
+code; this is storage-independent replay, not a second independent guard
+implementation. An attacker who rewrites an entire coherent history can
+construct a different valid witness unless its head/digest is externally
+anchored. No source authenticity or real-world execution attestation.
+
+MCP follow-up target: 2026-07-28 stateless protocol (official release notes:
+https://blog.modelcontextprotocol.io/posts/2026-07-28/). Operator registry,
+validated structuredContent and explicit scope IDs, never trusting tool hints
+as authorization. The current PR introduces no network/MCP transport.
