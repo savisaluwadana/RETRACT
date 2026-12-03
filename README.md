@@ -27,6 +27,20 @@ retract-studio
 
 Open <http://127.0.0.1:8765>. The native scenario is already loaded. Click **Run recovery demo** to revoke the approval and block a stale $100 simulated payment; then click **Recover affected decisions** to select the five-credit backup and verify its proof. Three decisions stay valid during the incident. No key, model download, account or hosted database required. The manual incident controls, Time Machine, Policy Lab and optional live agent challenge remain available.
 
+## Mission Control in action
+
+**Approval revoked.** RETRACT blocks the stale $100 simulated settlement and
+highlights the three invalid decisions in the dependency graph.
+
+![Mission Control with a blocked settlement and the affected dependency path](docs/images/mission-control-blocked.png)
+
+**Recovery verified.** The five-credit backup restores all six decisions to a
+valid state. The original authorization stays blocked.
+
+![Mission Control showing the committed backup and verified recovery proof](docs/images/mission-control-recovered.png)
+
+[Demo thumbnail](docs/images/demo-thumbnail.png)
+
 ## Reproduce the complete acceptance bundle
 
 ```sh
