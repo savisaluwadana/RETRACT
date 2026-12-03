@@ -41,6 +41,10 @@ jobs:
       - run: python -m retract.proof recovery.json --db challenge.rl
       - run: python -m retract.agent_demo --db agent.rl --proof agent-proof.json
       - run: python -m retract.proof agent-proof.json --db agent.rl
+      - run: python -m retract.history --db agent.rl verify
+      - run: python -m retract.history --db agent.rl replay --out replay.rl
+      - run: python -m retract.history --db agent.rl fork --at 6 --out historical.rl
+      - run: python -m retract.history --db agent.rl compare --branch historical.rl
       - uses: actions/upload-artifact@v4
         with:
           name: verified-native-recovery
@@ -50,3 +54,5 @@ jobs:
             studio.png
             agent.rl
             agent-proof.json
+            replay.rl
+            historical.rl

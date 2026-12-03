@@ -5,12 +5,16 @@ old evidence as a current dependency without rewriting the original record.
 """
 from .domain import Evidence, Decision, Status, canonical, digest, evaluate
 from .storage import TransactionWorker, rows, write
+from .journal import append, checked_history
+from pathlib import Path
+import json
 
 class RevisionConflict(RuntimeError):
     pass
 
 class GraphStore:
     def __init__(self, path):
+        self.path = Path(path).resolve()
         self.worker = TransactionWorker(str(path))
         try:
             self.worker.run(self._initialize)
@@ -34,6 +38,7 @@ class GraphStore:
     def _bump(c, expected):
         if GraphStore._revision(c) != expected:
             raise RevisionConflict("graph revision changed")
+        checked_history(c, expected)  # reject inconsistent or pre-journal state before mutation
         write(c, "MATCH (m:Metadata) SET m.revision = $revision", revision=expected+1)
 
     def revision(self):
@@ -58,6 +63,7 @@ class GraphStore:
             write(c, "MATCH (f:Fact {key: $key}) CREATE (f)-[:CURRENT]->(v:FactVersion {id: $id, version: $version, value_json: $value, status: $status})", key=key, id=e.id, version=version, value=payload, status=status.value)
             if old:
                 write(c, "MATCH (n:FactVersion {id: $new}), (o:FactVersion {id: $old}) CREATE (n)-[:SUPERSEDES]->(o)", new=e.id, old=old[0]["id"])
+            append(c,expected_revision+1,"observe",{"key":key,"value":json.loads(payload),"status":status.value})
             return e
         return self.worker.run(command)
 
@@ -76,6 +82,7 @@ class GraphStore:
                 write(c, "MATCH (d:Decision {key: $key}) CREATE (d)-[:HAS_JUSTIFICATION]->(:Justification {id: $id})", key=decision.key, id=group_id)
                 for evidence in group:
                     write(c, "MATCH (j:Justification {id: $group}), (v:FactVersion {id: $id}) CREATE (j)-[:REQUIRES]->(v)", group=group_id, id=evidence)
+            append(c,expected_revision+1,"register_legacy",{"key":decision.key,"groups":decision.groups})
         self.worker.run(command)
 
     def impacted(self, evidence_id):
