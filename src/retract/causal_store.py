@@ -77,6 +77,7 @@ class CausalStore(GraphStore):
         payload = json.loads(payload_json)
         payload_hash = digest(payload)
         def command(c):
+            checked_history(c,self._revision(c))
             previous = rows(c, "MATCH (a:SimulatedAction {id: $id}) RETURN a.certificate AS certificate, a.payload_digest AS payload_digest", id=cert.action_id)
             if previous:
                 if len(previous) != 1 or previous[0]["certificate"] != checksum or previous[0]["payload_digest"] != payload_hash:
@@ -170,6 +171,7 @@ class CausalStore(GraphStore):
             policy=payments.load(c)
             if policy is None:
                 raise payments.PolicyViolation("payment policy required")
+            checked_history(c,self._revision(c))
             matches=[r for r in payments.obligations(c) if r["action_id"]==action_id]
             if len(matches)!=1:
                 raise payments.PolicyViolation("unknown remediation obligation")

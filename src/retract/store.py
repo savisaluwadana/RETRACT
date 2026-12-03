@@ -45,7 +45,8 @@ class GraphStore:
         return self.worker.run(self._revision)
 
     def _after_observe(self,c,revision):
-        pass
+        if rows(c,"MATCH (p:PaymentPolicy) RETURN p.config_json AS config"):
+            raise ValueError("payment-enabled databases require CausalStore for observations")
 
     def observe(self, key, value, status=Status.VALID, *, expected_revision):
         if not key:
@@ -73,6 +74,8 @@ class GraphStore:
 
     def register(self, decision: Decision, *, expected_revision):
         def command(c):
+            if rows(c,"MATCH (p:PaymentPolicy) RETURN p.config_json AS config"):
+                raise ValueError("payment-enabled databases require CausalStore for decisions")
             self._bump(c, expected_revision)
             if rows(c, "MATCH (d:Decision {key: $key}) RETURN d.key AS key", key=decision.key):
                 raise ValueError("decision already exists")

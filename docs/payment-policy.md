@@ -33,3 +33,6 @@ python -m retract.history --db payments.rl verify
 
 This is a single-currency, local synthetic model, not a banking system or
 production financial compliance implementation.
+
+Legacy GraphStore mutations on policy-enabled databases are rejected. Duplicate
+commit and remediation responses check journal integrity before returning.

@@ -98,3 +98,31 @@ def test_payment_demo(tmp_path):
     assert result["irreversible_blocked"]
     assert result["after"]["balances"]=={"treasury":90000,"vendor":0,"final_vendor":10000}
     assert result["history"]["revision"]==result["recovery_revision"]
+
+def test_legacy_api_cannot_bypass_observation_hook(tmp_path):
+    from retract.store import GraphStore
+    path=tmp_path/"legacy.rl"
+    with RetractClient(path) as c:
+        seed(c)
+        execute(c,"a")
+        revision=c.revision
+    with GraphStore(path) as legacy:
+        with pytest.raises(ValueError,match="require CausalStore"):
+            legacy.observe("approval:vendor",False,Status.INVALID,expected_revision=revision)
+        assert legacy.revision()==revision
+    with RetractClient(path) as c:
+        assert c.current("approval:vendor").version==1
+        c.observe("approval:vendor",False,status=Status.INVALID)
+        assert c.payment_report()["obligations"][0]["status"]=="OPEN"
+
+def test_duplicate_commit_cannot_hide_corrupt_ledger(tmp_path):
+    from retract.storage import write
+    from retract.journal import HistoryError
+    with RetractClient(tmp_path/"tamper.rl") as c:
+        seed(c)
+        p=payload()
+        cert=c.authorize("a","pay",p)
+        assert c.execute(cert,p)=="COMMITTED"
+        c._store.worker.run(lambda conn:write(conn,"MATCH (p:LedgerPosting {account: 'vendor'}) SET p.delta = 1"))
+        with pytest.raises(HistoryError):
+            c.execute(cert,p)
