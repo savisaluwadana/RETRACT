@@ -128,8 +128,9 @@ def apply_event(store,event,*,expected_revision):
         for kind,item in effects:
             if kind=="observe":
                 data=item["identity"]; key=resource_key(data["resource_uri"])
-                status=Status.UNKNOWN if data["trust_tier"]=="unverifiable" or data["query_signature"] is not None else Status.VALID
-                # Snapshot/native are assertions of observed version, not source authentication.
+                status=Status.UNKNOWN if data["trust_tier"]!="native" or data["query_signature"] is not None else Status.VALID
+                # Only native local observations are eligible in PR #13; snapshot
+                # revalidation and query semantics must be implemented first.
                 observed=store._write_observation(c,key,canonical(data),status)
                 if observed.version!=item["generation"]: raise ContractError("resource generation mismatch")
                 store._after_observe(c,revision)

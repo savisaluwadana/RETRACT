@@ -12,6 +12,9 @@ transaction binds graph mutations and normalized event/result together. No
 runtime object, tool callable or ContextVar enters the core. The existing
 Relate journal and recovery engine are retained; no parallel database.
 
+Public SDK entry point: RetractClient.ingest_event(event, expected_revision=...).
+A dict or strict serialized JSON is accepted; no adapter is required.
+
 ## Event payloads
 
 ScopeOpened: scope_id, parent_scope_id (nullable).
@@ -29,7 +32,7 @@ reserved for PR #16; include action identity and intent digest in its derivation
 not only decision ID and revision, and require downstream API cooperation.
 
 A single decision per scope, complete read-set required, no more reads after
-decision recorded. Scope close commits the native decision and its output
+decision recorded. A caught wrapper/tool failure poisons its scope. Scope close commits the native decision and its output
 resource atomically; aborted/open scopes cannot authorize. A crash may leave an
 open scope in the journal; it is never implicitly committed. Inherited
 ContextVars cannot be used by another task; independently opened concurrent
@@ -41,7 +44,7 @@ recovery-aware early cutoff; same output alone is insufficient when invalid.
 ## Canonicalization
 
 Profile RETRACT-JSON-v1: sorted Unicode code-point object keys, compact JSON,
-ASCII escapes for non-ASCII characters (lowercase hex, surrogate pairs for
+ASCII escapes for non-ASCII characters and DEL (U+007F) (lowercase hex, surrogate pairs for
 astral code points), UTF-8 bytes, standard JSON escapes, no trailing newline.
 Reject duplicate keys, unpaired surrogates, nonfinite values, floats, integers
 outside +/- (2^53-1), non-string object keys, nesting beyond 64. Decimals must
@@ -63,7 +66,8 @@ or evaluation errors fail closed. No arbitrary Python lambdas.
 
 Tier native: source-provided version plus content digest; a reused token with
 different content is rejected. Tier snapshot: canonical digest as synthetic
-token and explicit idempotent_read_only recipe. Tier unverifiable: no version,
+token and explicit idempotent_read_only recipe; not authorizable until
+trusted revalidation is implemented. Tier unverifiable: no version,
 never authorizes in PR #13. All versions are assertions by trusted adapters,
 not source authenticity. Query-marked reads fail closed pending PR #15.
 No automatic reread in PR #13. PR #16 must use trusted tool registry, allowlist,

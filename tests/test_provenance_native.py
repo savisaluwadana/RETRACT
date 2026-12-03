@@ -31,7 +31,7 @@ def test_adapter_free_replay_certificate_and_native_history(tmp_path):
             for entry in original:
                 if entry["body"]["kind"]=="provenance":
                     payload=entry["body"]["payload"]
-                    result=direct._store.provenance_event(canonical_bytes(payload["event"]),expected_revision=direct.revision)
+                    result=direct.ingest_event(canonical_bytes(payload["event"]),expected_revision=direct.revision)
                     assert result==payload["result"]
                     if result.get("outcome")=="AUTHORIZED":
                         from retract.certificates import Certificate
@@ -200,3 +200,21 @@ def test_recovery_proof_equivalence_for_native_graph(tmp_path):
         # A manually altered recovery graph is not accepted as a scoped
         # authorization until provenance-aware recovery is implemented.
         assert m.authorize("d","a",INTENT,revision_token=c.revision)["outcome"]=="BLOCKED"
+
+
+def test_snapshot_reserved_and_caught_tool_failure(tmp_path):
+    with RetractClient(tmp_path/"reserved.rl") as c:
+        m=Middleware(c)
+        with m.scope("snap") as s:
+            s.observe(ReadResult("tool://snapshot",{"x":1},trust_tier="snapshot",revalidation={"tool_name":"lookup","canonical_args":{},"idempotent_read_only":True}))
+            s.record("snapshot",action_intent=INTENT,output=True)
+        assert c.statuses()[decision_key("snapshot")]==Status.UNKNOWN
+        assert m.authorize("snapshot","a",INTENT,revision_token=c.revision)["outcome"]=="BLOCKED"
+        with pytest.raises(ContractError,match="scope must abort"):
+            with m.scope("caught") as s:
+                s.observe(ReadResult("tool://first",True,"1"))
+                def bad():
+                    raise RuntimeError("tool error")
+                with pytest.raises(RuntimeError):
+                    s.read(bad)
+        assert restore(c.history()).scopes["caught"]["status"]=="aborted"

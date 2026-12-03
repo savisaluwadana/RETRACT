@@ -37,7 +37,7 @@ class Middleware:
 
     def _emit(self,kind,**payload):
         with self._lock:
-            return self.client._store.provenance_event(event(kind,uuid4().hex,**payload),expected_revision=self.client.revision)
+            return self.client.ingest_event(event(kind,uuid4().hex,**payload),expected_revision=self.client.revision)
 
     @contextmanager
     def scope(self,scope_id=None):
@@ -50,6 +50,8 @@ class Middleware:
         token=self._active.set(scope)
         try:
             yield scope
+            if scope.failed:
+                raise ContractError("tool read failed; scope must abort")
             self._emit("ScopeClosed",scope_id=scope.id,status="committed")
         except BaseException:
             self._emit("ScopeClosed",scope_id=scope.id,status="aborted")
@@ -73,10 +75,10 @@ class Middleware:
 
 class Scope:
     def __init__(self,middleware,sid,owner):
-        self.middleware=middleware; self.id=sid; self.owner=owner; self.reads=[]; self.sealed=False
+        self.middleware=middleware; self.id=sid; self.owner=owner; self.reads=[]; self.sealed=False; self.failed=False
 
     def _check(self):
-        if self.middleware._active.get() is not self or self.owner!=_owner() or self.sealed:
+        if self.middleware._active.get() is not self or self.owner!=_owner() or self.sealed or self.failed:
             raise ContractError("no active unsealed scope owned by this task")
 
     def observe(self,read):
@@ -91,11 +93,19 @@ class Scope:
 
     def read(self,tool,*args,**kwargs):
         self._check()
-        return self.observe(tool(*args,**kwargs))
+        try:
+            return self.observe(tool(*args,**kwargs))
+        except BaseException:
+            self.failed=True
+            raise
 
     async def aread(self,tool,*args,**kwargs):
         self._check()
-        return self.observe(await tool(*args,**kwargs))
+        try:
+            return self.observe(await tool(*args,**kwargs))
+        except BaseException:
+            self.failed=True
+            raise
 
     def consume(self,decision_id,output):
         self._check()
