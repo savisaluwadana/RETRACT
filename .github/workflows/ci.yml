@@ -36,6 +36,7 @@ jobs:
       - run: python -m pytest -q
         env:
           RETRACT_SCREENSHOT: studio.png
+          RETRACT_MISSION_SCREENSHOT: mission.png
       - run: retract --db "${RUNNER_TEMP}/execution.rl" demo
       - run: python -m retract.challenge --db challenge.rl --proof recovery.json
       - run: python -m retract.proof recovery.json --db challenge.rl
@@ -57,6 +58,8 @@ jobs:
             challenge.rl
             recovery.json
             studio.png
+            mission.png
+            mission-mobile.png
             agent.rl
             agent-proof.json
             replay.rl
