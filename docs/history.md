@@ -39,7 +39,10 @@ with RetractClient("parent.rl") as parent:
     parent.promote_branch(branch)
 ```
 
-This is correctness-first: full modeled state hashing and replay are expensive,
+Every revision-advancing command first checks the existing chain and modeled
+state; detected tampering fails closed before writing. The integration suite
+also exercises abrupt process exit after commit and inside an uncommitted
+transaction. This is correctness-first: full modeled state hashing and replay are expensive,
 not an incremental persistence performance claim. Journal hashes are not
 signatures, and a fully rewritten internally consistent history is not
 detectable without an independently trusted head. Branch metadata is excluded

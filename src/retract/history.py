@@ -95,6 +95,8 @@ def open_branch(path):
         return Branch(Path(path),revision,origin[0]["head"])
 
 def compare(parent,branch):
+    if Path(branch.path).resolve()==parent.path:
+        raise ValueError('branch must be a different database file')
     branch=open_branch(branch.path)
     parent_events=parent.history()
     if branch.parent_revision>len(parent_events) or verify_chain(parent_events[:branch.parent_revision])!=branch.parent_head:
@@ -118,6 +120,8 @@ def promote(parent,branch):
     merge is allowed. Parent revision and chain head are checked atomically
     by apply(), eliminating a check-then-write race.
     """
+    if Path(branch.path).resolve()==parent.path:
+        raise ValueError('branch must be a different database file')
     branch=open_branch(branch.path)
     with CausalStore(branch.path) as alternative:
         history=alternative.history()

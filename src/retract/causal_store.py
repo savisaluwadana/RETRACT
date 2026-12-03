@@ -4,6 +4,7 @@ Graph snapshots are reconstructed from persisted relationship queries within the
 same owning-thread transaction. No secondary database or mutable graph cache.
 """
 from dataclasses import asdict
+import json
 from .store import GraphStore, RevisionConflict
 from .journal import append, checked_history, head, HistoryError
 from .domain import Decision, Status, digest, canonical
@@ -71,6 +72,8 @@ class CausalStore(GraphStore):
     def execute(self, cert, payload):
         """Commit only a local simulated record, atomically with validation."""
         checksum = certificate_digest(cert)
+        payload_json = canonical(payload)
+        payload = json.loads(payload_json)
         payload_hash = digest(payload)
         def command(c):
             previous = rows(c, "MATCH (a:SimulatedAction {id: $id}) RETURN a.certificate AS certificate, a.payload_digest AS payload_digest", id=cert.action_id)
@@ -82,7 +85,7 @@ class CausalStore(GraphStore):
             if not validate(self._snapshot(c), revision, cert, payload):
                 return "BLOCKED"
             self._bump(c, revision)
-            write(c, "MATCH (d:Decision {key: $key}) CREATE (a:SimulatedAction {id: $id, certificate: $certificate, payload_digest: $payload_digest, payload_json: $payload, revision: $revision})-[:AUTHORIZED_BY]->(d)", key=cert.decision, id=cert.action_id, certificate=checksum, payload_digest=payload_hash, payload=canonical(payload), revision=revision+1)
+            write(c, "MATCH (d:Decision {key: $key}) CREATE (a:SimulatedAction {id: $id, certificate: $certificate, payload_digest: $payload_digest, payload_json: $payload, revision: $revision})-[:AUTHORIZED_BY]->(d)", key=cert.decision, id=cert.action_id, certificate=checksum, payload_digest=payload_hash, payload=payload_json, revision=revision+1)
             append(c,revision+1,"execute",{"certificate":asdict(cert),"payload":payload})
             return "COMMITTED"
         return self.worker.run(command)

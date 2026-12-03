@@ -117,6 +117,9 @@ def test_tampered_live_state_and_rehashed_command(tmp_path):
         c._store.worker.run(lambda conn:write(conn,"MATCH (v:FactVersion) SET v.value_json = $value",value="2"))
         with pytest.raises(HistoryError,match="live modeled state"):
             c.history()
+        with pytest.raises(HistoryError,match="live modeled state"):
+            c.observe("new",True)
+        assert c.revision==1
 
 def test_chain_tampering_and_failed_commands(tmp_path):
     with RetractClient(tmp_path/"main.rl") as c:
@@ -169,3 +172,42 @@ def test_pre_journal_database_readable_but_not_mutable(tmp_path):
         with pytest.raises(HistoryError):
             store.observe("new",True,expected_revision=1)
         assert store.revision()==1
+
+def test_abrupt_process_exit_preserves_committed_journal(tmp_path):
+    import subprocess
+    import sys
+    path=tmp_path/"crash.rl"
+    code="""import os,sys
+from retract import RetractClient
+client=RetractClient(sys.argv[1])
+client.observe("committed", True)
+os._exit(0)
+"""
+    subprocess.run([sys.executable,"-c",code,str(path)],check=True,timeout=30)
+    with RetractClient(path) as client:
+        assert client.current("committed").version==1
+        assert client.verify_history()["revision"]==1
+
+def test_abrupt_exit_inside_uncommitted_transaction(tmp_path):
+    import subprocess
+    import sys
+    path=tmp_path/"crash-rollback.rl"
+    with RetractClient(path) as client:
+        client.observe("committed",True)
+        original=client.history()
+    code="""import os,sys
+from retract.causal_store import CausalStore
+from retract.storage import write
+store=CausalStore(sys.argv[1])
+def interrupted(c):
+    write(c, "MATCH (m:Metadata) SET m.revision = 2")
+    write(c, "CREATE (:Fact {key: 'uncommitted'})")
+    os._exit(0)
+store.worker.run(interrupted)
+"""
+    subprocess.run([sys.executable,"-c",code,str(path)],check=True,timeout=30)
+    with RetractClient(path) as client:
+        assert client.history()==original
+        assert client.verify_history()["revision"]==1
+        with pytest.raises(KeyError):
+            client.current("uncommitted")
