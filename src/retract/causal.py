@@ -78,24 +78,39 @@ class Graph:
         return digest({"facts": self.facts, "groups": self.groups})
 
 def reference_statuses(graph):
-    """Independent recursive oracle, intended for small test graphs."""
+    """Independent iterative depth-first oracle; no Python recursion limit.
+
+    Unlike the production topological evaluator, this walks dependencies
+    backwards from each decision, using an explicit DFS stack.
+    """
     memo, visiting = {}, set()
-    def visit(key):
-        if key in visiting:
-            raise ValueError("causal cycle")
-        if key in memo:
-            return memo[key]
-        visiting.add(key)
-        alternatives = []
-        for group in graph.groups[key]:
-            if not group:
+    for root in graph.groups:
+        if root in memo:
+            continue
+        stack=[(root,False)]
+        while stack:
+            key,expanded=stack.pop()
+            if key in memo:
+                continue
+            groups=graph.groups[key]
+            if not groups or any(not group for group in groups):
                 raise ValueError("empty justification")
-            vals = [visit(i[len(PREFIX):]) if i.startswith(PREFIX) else graph.facts[i] for i in group]
-            alternatives.append(Status.INVALID if any(v == Status.INVALID for v in vals) else Status.VALID if all(v == Status.VALID for v in vals) else Status.UNKNOWN)
-        if not alternatives:
-            raise ValueError("empty decision")
-        result = Status.VALID if Status.VALID in alternatives else Status.UNKNOWN if Status.UNKNOWN in alternatives else Status.INVALID
-        visiting.remove(key)
-        memo[key] = result
-        return result
-    return {key: visit(key) for key in graph.groups}
+            if not expanded:
+                if key in visiting:
+                    raise ValueError("causal cycle")
+                visiting.add(key)
+                stack.append((key,True))
+                dependencies={i[len(PREFIX):] for g in groups for i in g if i.startswith(PREFIX)}
+                for dependency in sorted(dependencies,reverse=True):
+                    if dependency in visiting:
+                        raise ValueError("causal cycle")
+                    if dependency not in memo:
+                        stack.append((dependency,False))
+                continue
+            alternatives=[]
+            for group in groups:
+                vals=[memo[i[len(PREFIX):]] if i.startswith(PREFIX) else graph.facts[i] for i in group]
+                alternatives.append(Status.INVALID if any(v==Status.INVALID for v in vals) else Status.VALID if all(v==Status.VALID for v in vals) else Status.UNKNOWN)
+            memo[key]=Status.VALID if Status.VALID in alternatives else Status.UNKNOWN if Status.UNKNOWN in alternatives else Status.INVALID
+            visiting.remove(key)
+    return {key:memo[key] for key in graph.groups}

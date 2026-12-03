@@ -30,7 +30,7 @@ def _catalog(graph, targets, options):
         raise ValueError("duplicate option IDs")
     grouped = {key: [] for key in targets}
     for o in options:
-        if o.decision not in grouped or type(o.cost) is not int or o.cost < 0 or not o.id or not o.groups or any(not g for g in o.groups):
+        if o.decision not in grouped or type(o.cost) is not int or o.cost < 0 or type(o.id) is not str or not o.id or not o.groups or any(not g or any(type(i) is not str or not i for i in g) or len(set(g))!=len(g) for g in o.groups):
             raise ValueError("invalid recovery option")
         grouped[o.decision].append(o)
     ordered = [sorted(grouped[k], key=lambda o: o.id) for k in targets]
@@ -50,6 +50,7 @@ def _required(graph, targets):
 def optimize(graph, targets, options, limit=10000):
     if type(limit) is not int or limit < 1:
         raise ValueError("positive search budget required")
+    options=tuple(options)
     targets, grouped, fingerprint = _catalog(graph, targets, options)
     required = _required(graph, targets)
     total = prod(map(len, grouped))
@@ -78,10 +79,13 @@ def verify(graph, plan, options, max_combinations=10000):
     Only verifies the declared finite catalog, not real-world completeness.
     """
     try:
+        options=tuple(options)
         targets, grouped, fingerprint = _catalog(graph, plan.targets, options)
         if plan.graph_digest != graph.fingerprint() or plan.catalog_digest != fingerprint:
             return False
-        if plan.status not in ("FEASIBLE", "OPTIMAL") or plan.cost is None:
+        if plan.status not in ("FEASIBLE", "OPTIMAL") or type(plan.cost) is not int or plan.cost<0 or type(plan.explored) is not int or plan.explored<1:
+            return False
+        if plan.explored>prod(map(len,grouped)) or (plan.status=="OPTIMAL" and plan.explored!=prod(map(len,grouped))):
             return False
         by_id = {o.id: o for o in options}
         selected = [by_id[i] for i in plan.selected]
