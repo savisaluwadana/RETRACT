@@ -118,3 +118,10 @@ financial transaction, external tool callback, or real customer data is used.
 Before running a newly journal-enabled version on existing nonempty
 pre-journal databases, regenerate a fresh sandbox; no automatic historical
 migration is provided.
+
+## Optional Gemini demonstration
+
+Configure `GEMINI_API_KEY` in the terminal, then launch `retract-studio`.
+The top Agent Runtime panel exposes the optional Gemini 3.8 Flash challenge.
+Alternatively run `python -m retract.llm_demo --provider gemini --db gemini-live.rl`.
+The no-key deterministic demo remains available. See [model setup](docs/llm.md).

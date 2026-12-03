@@ -1,6 +1,7 @@
 "use strict";
 function missionAllowed(state,name){
  const m=state.mission||{}, phase=state.phase, finance=m.finance_phase;
+ if(name==="agent-gemini")return !!m.gemini?.configured;
  if(name==="verify-history")return !!m.journal?.length;
  if(name==="branch-backup"||name==="branch-enhanced")return phase==="planned";
  if(name==="promote-branch")return phase==="planned"&&!!m.branches?.find(b=>b.name==="backup-review"&&!b.parent_is_stale);
@@ -14,6 +15,10 @@ function missionAllowed(state,name){
 let inspectedHead=null;
 function renderMission(state,busy){
  const m=state.mission||{};
+ const g=m.gemini;
+ $("gemini-model").textContent=g?.model||"gemini-3.8-flash";
+ $("gemini-status").textContent=g?.error?"Failed · "+g.error:busy?"Operation in progress…":g?.configured?(m.agent?.provider==="gemini"?"Live challenge completed":"Key configured · not yet tested"):"Set GEMINI_API_KEY and restart the studio";
+ $("gemini-status").classList.toggle("blocked",!!g?.error);
  const history=m.journal||[], head=history.at(-1)?.hash||null;
  if(head!==inspectedHead){$("historical-result").textContent="Select a revision to reconstruct.";inspectedHead=head}
  const journal=$("journal");journal.replaceChildren();
@@ -62,6 +67,8 @@ function renderMission(state,busy){
  else{
   const a=m.agent;
   line(agent,"Provider",a.provider);
+  if(a.model)line(agent,"Model",a.model);
+  for(const entry of a.activity||[])line(agent,"Model selection @ r"+entry.observed_revision,entry.outcome+" · "+(entry.selected_action||"none"));
   line(agent,"Original proposal",a.original_selection+" @ r"+a.original_revision);
   line(agent,"Stale action",a.stale_action);
   line(agent,"Recovery",a.recovery.status+" / "+a.recovery.cost+" credits");

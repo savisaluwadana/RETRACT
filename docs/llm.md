@@ -55,3 +55,25 @@ fixtures; a successful live model call must be demonstrated separately.
 Provider contracts:
 - https://docs.ollama.com/api/chat
 - https://platform.openai.com/docs/api-reference/responses/create
+
+## Gemini 3.8 Flash
+
+Get a key at https://aistudio.google.com/apikey and set GEMINI_API_KEY in your
+local environment (GOOGLE_API_KEY is also supported). The model ID defaults to
+gemini-3.8-flash. Run:
+
+```sh
+python -m retract.llm_demo --provider gemini --db gemini-live.rl --proof gemini-proof.json --trace gemini-trace.json
+```
+
+For Mission Control, restart retract-studio from the same configured terminal.
+The top runtime panel reports whether a key is configured, not whether Google
+has authenticated it. Click Run Gemini challenge to explicitly make two calls.
+Optional RETRACT_GEMINI_MODEL changes the server-side model ID; no API key is
+stored or returned to the browser. This live run uses a separate native
+database, synthetic context and the same deterministic recovery gates. Errors,
+including quota and availability failures, are shown without fallback.
+The model's selection is not guaranteed to minimize payment size.
+
+Provider reference: https://ai.google.dev/gemini-api/docs/structured-output
+and https://ai.google.dev/gemini-api/docs/models.

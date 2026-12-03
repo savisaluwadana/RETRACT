@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import json
 import math
 import os
+import re
 from urllib import request,error
 from .domain import canonical,digest,Status
 
@@ -131,10 +132,12 @@ class ModelAgent:
     production caller normally leaves transport unset.
     """
     def __init__(self,provider,model,*,objective="Choose the valid action with the smallest amount.",timeout=60,transport=None):
-        if provider not in ("ollama","openai"):
+        if provider not in ("ollama","openai","gemini"):
             raise ValueError("unknown provider")
         if type(model) is not str or not model.strip() or len(model)>200:
             raise ValueError("explicit model name required")
+        if provider=="gemini" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}",model):
+            raise ValueError("invalid Gemini model identifier")
         if type(objective) is not str or not objective.strip() or len(objective)>2000:
             raise ValueError("invalid operator objective")
         if type(timeout) not in (int,float) or not math.isfinite(timeout) or not 0<timeout<=300:
@@ -154,6 +157,38 @@ class ModelAgent:
             if type(message) is not dict or message.get("tool_calls") or type(message.get("content")) is not str:
                 raise ProviderError("unexpected local model output")
             return message["content"]
+        if self.provider=="gemini":
+            key=os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+            if not key:
+                raise ProviderError("GEMINI_API_KEY is not set")
+            response=self.transport("https://generativelanguage.googleapis.com/v1beta/models/"+self.model+":generateContent",
+                {"systemInstruction":{"parts":[{"text":SYSTEM}]},
+                 "contents":[{"role":"user","parts":[{"text":canonical(view)}]}],
+                 "generationConfig":{"responseMimeType":"application/json","responseJsonSchema":schema,
+                                     "candidateCount":1,"maxOutputTokens":2048,"thinkingConfig":{"thinkingLevel":"LOW"}}},
+                {"x-goog-api-key":key},self.timeout)
+            candidates=response.get("candidates") if type(response) is dict else None
+            if type(candidates) is not list or len(candidates)!=1 or type(candidates[0]) is not dict:
+                raise ProviderError("missing or ambiguous Gemini candidate")
+            candidate=candidates[0]
+            if candidate.get("finishReason")!="STOP":
+                raise ProviderError("incomplete or blocked Gemini response")
+            content=candidate.get("content")
+            parts=content.get("parts") if type(content) is dict else None
+            if type(parts) is not list:
+                raise ProviderError("invalid Gemini content")
+            texts=[]
+            for part in parts:
+                if type(part) is not dict or "functionCall" in part or "functionResponse" in part:
+                    raise ProviderError("unexpected Gemini tool output")
+                if part.get("thought") is True:
+                    continue
+                if type(part.get("text")) is not str:
+                    raise ProviderError("unexpected Gemini output part")
+                texts.append(part["text"])
+            if len(texts)!=1:
+                raise ProviderError("expected one Gemini JSON output")
+            return texts[0]
         key=os.environ.get("OPENAI_API_KEY")
         if not key:
             raise ProviderError("OPENAI_API_KEY is not set")

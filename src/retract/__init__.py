@@ -1,9 +1,16 @@
-"""RETRACT: causal recovery infrastructure."""
+"""RETRACT: causal recovery infrastructure; lazy public exports for CLI use."""
+from importlib import import_module
+
 __version__ = "0.1.0"
+_EXPORTS={
+    "RetractClient":"sdk","decision_ref":"sdk","ProposedRecovery":"sdk","Preview":"sdk",
+    "Status":"domain","Evidence":"domain","Decision":"domain","Option":"recovery","RevisionConflict":"store"
+}
+__all__=list(_EXPORTS)
 
-from .sdk import RetractClient, decision_ref, ProposedRecovery, Preview
-from .domain import Status, Evidence, Decision
-from .recovery import Option
-from .store import RevisionConflict
-
-__all__=["RetractClient","decision_ref","ProposedRecovery","Preview","Status","Evidence","Decision","Option","RevisionConflict"]
+def __getattr__(name):
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value=getattr(import_module("."+_EXPORTS[name],__name__),name)
+    globals()[name]=value
+    return value
