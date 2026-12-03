@@ -10,19 +10,35 @@ function svgEl(name,attrs,parent){const el=document.createElementNS(ns,name);Obj
 function renderDemo(){
  const p=state.phase||"empty", results=state.incident_statuses||{};
  const recovered=!!state.proof_digest&&state.verified===true;
- const pending=state.stale_action!=="BLOCKED";
+ const blocked=state.stale_action==="BLOCKED";
+ const committed=state.fresh_action==="COMMITTED";
  const main=$("demo-main");
  main.disabled=busy;
  main.textContent=p==="revoked"?"Recover affected decisions":p==="planned"?"Apply and verify recovery":p==="recovered"||p==="completed"?"Run recovery demo again":"Run recovery demo";
- $("demo-message").textContent=pending?"The primary approval supports three dependent decisions. Revoke it to see what RETRACT blocks.":recovered?"The backup justification is committed. The earlier payment remains blocked; only a fresh authorization can execute.":"The approval was revoked. RETRACT blocked the stale $100 payment before any simulated transfer.";
- $("demo-block").textContent=state.stale_action==="BLOCKED"?"BLOCKED":"Ready";
- $("demo-block").className=state.stale_action==="BLOCKED"?"result-red":"";
+ let title="Preparing the incident.", message="Loading the native Relate graph.";
+ if(p==="seeded"){
+  title="A $100 simulated settlement is pending.";
+  message="The primary approval supports three dependent decisions. Revoke it to see what RETRACT blocks.";
+ }else if(committed){
+  title="Fresh simulated settlement committed.";
+  message="The backup justification is verified. The original authorization remains blocked.";
+ }else if(recovered){
+  title="Settlement authorization recovered.";
+  message="The backup justification is verified. A fresh authorization can now execute.";
+ }else if(blocked){
+  title="Stale $100 simulated settlement blocked.";
+  message="The approval was revoked before any simulated transfer.";
+ }
+ $("demo-title").textContent=title;
+ $("demo-message").textContent=message;
+ $("demo-block").textContent=blocked?"BLOCKED":p==="seeded"?"Pending":"—";
+ $("demo-block").className=blocked?"result-red":"";
  $("demo-backup").textContent=state.plan?.selected?.includes("backup-review")?(recovered?"COMMITTED":"SELECTED")+" · "+state.plan.cost+" credits":"Pending";
  $("demo-backup").className=state.plan?.selected?.includes("backup-review")?"result-lime":"";
  $("demo-proof").textContent=state.proof_digest?(state.verified?"VERIFIED":"FAILED"):"Pending";
  $("demo-proof").className=state.proof_digest?(state.verified?"result-lime":"result-red"):"";
  const count=Object.values(results).filter(x=>x==="INVALID").length;
- $("demo-impact").textContent=pending?"Awaiting incident":count+" invalidated / "+Object.values(results).filter(x=>x==="VALID").length+" preserved";
+ $("demo-impact").textContent=blocked?count+" invalidated / "+Object.values(results).filter(x=>x==="VALID").length+" preserved":"Awaiting incident";
  $("native-path").textContent=state.store_path||"Not initialized";
  const path=$("incident-path");path.replaceChildren();
  const steps=state.focus_path||[];
@@ -36,11 +52,10 @@ function renderDemo(){
   element("span",n.status,card).className="path-status";
  }
  const preserved=$("demo-preserved");preserved.replaceChildren();
- if(!pending){
+ if(blocked){
   element("strong","Stayed valid through the incident",preserved);
   for(const [key,status] of Object.entries(results))if(status==="VALID")element("span",key,preserved);
  }else element("span","Unrelated decisions will be tracked through the incident.",preserved);
- $("demo-path-note").textContent=recovered?"Recovered dependency path. The revoked approval remains invalid in the native graph below.": "Trace the approval, risk review, authorization and settlement. The complete graph below includes all justification groups.";
 }
 function renderGraph(){
  const target=$("graph");target.replaceChildren();
@@ -64,9 +79,16 @@ function renderGraph(){
  for(const n of state.nodes){
   const p=pos.get(n.id),g=svgEl("g",{tabindex:0,role:"button","aria-label":n.label+" "+(n.status||"justification")},svg);
   const c=color[n.status]||"#A1A1AA";
-  svgEl("rect",{x:p.x-69,y:p.y-19,width:138,height:38,rx:n.kind==="justification"?18:6,fill:"#202024",stroke:c},g);
-  const t=svgEl("text",{x:p.x,y:p.y-2,"text-anchor":"middle","font-size":10,fill:"#F5F5F5"},g);t.textContent=n.label.length>25?n.label.slice(0,24)+"…":n.label;
-  const sub=svgEl("text",{x:p.x,y:p.y+12,"text-anchor":"middle","font-size":8,fill:c},g);sub.textContent=n.status||"AND group";
+  svgEl("rect",{x:p.x-75,y:p.y-25,width:150,height:50,rx:n.kind==="justification"?20:6,fill:"#202024",stroke:c},g);
+  const name=svgEl("text",{"text-anchor":"middle","font-size":12,fill:"#F5F5F5"},g);
+  const separator=n.label.indexOf(" / ");
+  if(separator===-1){
+   svgEl("tspan",{x:p.x,y:p.y-3},name).textContent=n.label;
+  }else{
+   svgEl("tspan",{x:p.x,y:p.y-12},name).textContent=n.label.slice(0,separator);
+   svgEl("tspan",{x:p.x,y:p.y+2},name).textContent=n.label.slice(separator+1);
+  }
+  const sub=svgEl("text",{x:p.x,y:p.y+17,"text-anchor":"middle","font-size":10,fill:c},g);sub.textContent=n.status||"AND group";
   const inspect=()=>{$("selection").textContent=n.label+" · "+(n.status||"AND justification")+" · requires: "+state.edges.filter(e=>e.target===n.id).map(e=>state.nodes.find(x=>x.id===e.source)?.label||e.source).join(", ")};
   g.addEventListener("click",inspect);g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();inspect()}});
  }
