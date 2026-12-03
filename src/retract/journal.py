@@ -82,7 +82,7 @@ def verify_chain(history,expected_revision=None):
         body=event["body"]
         if set(body)!={"revision","kind","payload","previous","state_digest"} or type(body["revision"]) is not int or body["revision"]!=revision or body["previous"]!=previous or digest(body)!=event["hash"]:
             raise HistoryError("invalid history chain at revision "+str(revision))
-        if body["kind"] not in ("observe","register","register_legacy","execute","recover","configure_payments","remediate"):
+        if body["kind"] not in ("observe","register","register_legacy","execute","recover","configure_payments","remediate","provenance"):
             raise HistoryError("unknown history command")
         if not isinstance(body["payload"],dict) or not isinstance(body["state_digest"],str) or len(body["state_digest"])!=64:
             raise HistoryError("malformed event payload or digest")

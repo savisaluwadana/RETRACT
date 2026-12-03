@@ -35,6 +35,8 @@ def _execute(store,event):
         store.configure_payments(PaymentPolicy(**p["policy"]),expected_revision=expected)
     elif kind=="remediate":
         store.remediate(p["action_id"],p["mode"],expected_revision=expected)
+    elif kind=="provenance":
+        store.provenance_event(p["event"],expected_revision=expected)
     elif kind=="recover":
         store.apply(_plan(p["plan"]),_options(p["catalog"]),expected_revision=expected)
     else:
