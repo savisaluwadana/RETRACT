@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pytest
-      - run: PYTHONPATH=src python -m pytest -q tests/test_domain.py tests/test_causal.py tests/test_bench.py tests/test_proof.py tests/test_policy.py
+      - run: PYTHONPATH=src python -m pytest -q tests/test_domain.py tests/test_causal.py tests/test_bench.py tests/test_proof.py tests/test_policy.py tests/test_llm.py
       - run: PYTHONPATH=src python -m retract.bench > benchmark.json
       - uses: actions/upload-artifact@v4
         with:
@@ -47,6 +47,9 @@ jobs:
       - run: python -m retract.history --db agent.rl compare --branch historical.rl
       - run: python -m retract.payment_demo --db payments.rl > payments.json
       - run: python -m retract.history --db payments.rl verify
+      - run: python -m retract.llm_demo --db model-demo.rl --proof model-proof.json --trace model-trace.json
+      - run: python -m retract.proof model-proof.json --db model-demo.rl
+      - run: python -m retract.history --db model-demo.rl verify
       - uses: actions/upload-artifact@v4
         with:
           name: verified-native-recovery
@@ -60,3 +63,6 @@ jobs:
             historical.rl
             payments.rl
             payments.json
+            model-demo.rl
+            model-proof.json
+            model-trace.json

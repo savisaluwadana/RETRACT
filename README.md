@@ -84,3 +84,11 @@ pre-journal databases must be regenerated for journal-enabled mutations.
 Run `python -m retract.payment_demo --db payments.rl` to see committed
 transfer remediation, reversible compensation, irreversible escalation and
 native journal replay. See [payment policy semantics](docs/payment-policy.md).
+
+## Live language-model integration (optional)
+
+`python -m retract.llm_demo --db model-demo.rl` runs a deterministic, no-key
+payment challenge. Use `--provider ollama --model MODEL` or
+`--provider openai --model MODEL` for real proposal selection. Models cannot
+modify evidence or execute tools; deterministic native gates remain authoritative.
+See [model integration and limitations](docs/llm.md).
