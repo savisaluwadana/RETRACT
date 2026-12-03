@@ -56,6 +56,8 @@ class Lab:
         self.plan=None
         self.events=[]
         self.affected=[]
+        self.incident_statuses=None
+        self.revoked_id=None
         self.stale=None
         self.committed=None
         self.tamper=None
@@ -86,9 +88,12 @@ class Lab:
         self._require("seeded")
         p=self.facts["primary approval"]
         v=self.store.observe("primary approval",False,Status.INVALID,expected_revision=self.store.revision())
+        self.labels[p]="primary approval / v1 (superseded)"
         self.labels[v.id]="primary approval / v2 (revoked)"
         self.affected=self.store.impacted(p)
         self.stale=self.store.execute(self.pending,self.payload)
+        self.incident_statuses=self.store.snapshot().statuses()
+        self.revoked_id=v.id
         self.phase="revoked"
         self._event("Approval revoked; stale action result: "+self.stale)
 
@@ -141,8 +146,19 @@ class Lab:
                     nodes.append({"id":gid,"label":"AND "+str(i+1),"kind":"justification","status":None})
                     edges.append({"source":gid,"target":ref(key)})
                     edges.extend({"source":dep,"target":gid} for dep in group)
+            # Compact view is a real path through the native justification graph.
+            chain=("risk review","payment authorization","settlement")
+            primary,backup=(self.facts[k] for k in ("primary approval","backup approval"))
+            upstream={v for group in graph.groups[chain[0]] for v in group}
+            focus_fact=backup if backup in upstream else primary
+            focus=[]
+            if focus_fact in upstream and all(any(ref(a) in group for group in graph.groups[b]) for a,b in zip(chain,chain[1:])):
+                focus=[{"name":"Backup approval" if focus_fact==backup else "Primary approval","status":"REVOKED" if focus_fact==primary and self.revoked_id is not None and graph.facts[focus_fact]==Status.INVALID else graph.facts[focus_fact]}]
+                focus.extend({"name":key,"status":statuses[key]} for key in chain)
             return {"phase":self.phase,"revision":self.store.revision(),"nodes":nodes,"edges":edges,
                     "statuses":statuses,"affected":self.affected,"stale_action":self.stale,
+                    "focus_path":focus,"incident_statuses":self.incident_statuses,"revoked_id":self.revoked_id,"revoked_original_id":self.facts["primary approval"],
+                    "store_path":str(self.path.resolve()),
                     "fresh_action":self.committed,"plan":asdict(self.plan) if self.plan else None,
                     "catalog":[asdict(o) for o in self.options],"proof_digest":self.proof["digest"] if self.proof else None,
                     "verified":verify_proof(self.proof) if self.proof else None,
@@ -231,6 +247,7 @@ def main():
         p.error(str(exc))
     lab=Lab(args.data)
     try:
+        lab.command("seed")
         with ThreadingHTTPServer(("127.0.0.1",args.port),handler_for(lab,secrets.token_urlsafe(32))) as server:
             print(f"RETRACT Studio: http://127.0.0.1:{server.server_port}",flush=True)
             server.serve_forever()

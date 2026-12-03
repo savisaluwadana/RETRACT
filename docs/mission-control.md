@@ -1,7 +1,7 @@
 # Mission Control
 
 Launch retract-studio and open http://127.0.0.1:8765. The original causal
-challenge remains unchanged. Mission Control adds a persisted mutation journal,
+challenge now opens preloaded with six native decisions and a pending simulated payment. Click Run recovery demo, then Recover affected decisions. The manual challenge controls remain available. Mission Control adds a persisted mutation journal,
 revision inspection through actual replay, two independent native recovery
 branch files, complete-catalog optimal promotion, a separate interactive
 financial policy sandbox, and deterministic agent challenge results.

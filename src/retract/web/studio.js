@@ -7,6 +7,41 @@ const ns="http://www.w3.org/2000/svg";
 const color={VALID:"#B9F442",INVALID:"#fa8d8d",UNKNOWN:"#f0c575"};
 function element(name,text,parent){const el=document.createElement(name);el.textContent=text;parent.append(el);return el}
 function svgEl(name,attrs,parent){const el=document.createElementNS(ns,name);Object.entries(attrs).forEach(([key,value])=>el.setAttribute(key,value));parent.append(el);return el}
+function renderDemo(){
+ const p=state.phase||"empty", results=state.incident_statuses||{};
+ const recovered=!!state.proof_digest&&state.verified===true;
+ const pending=state.stale_action!=="BLOCKED";
+ const main=$("demo-main");
+ main.disabled=busy;
+ main.textContent=p==="revoked"?"Recover affected decisions":p==="planned"?"Apply and verify recovery":p==="recovered"||p==="completed"?"Run recovery demo again":"Run recovery demo";
+ $("demo-message").textContent=pending?"The primary approval supports three dependent decisions. Revoke it to see what RETRACT blocks.":recovered?"The backup justification is committed. The earlier payment remains blocked; only a fresh authorization can execute.":"The approval was revoked. RETRACT blocked the stale $100 payment before any simulated transfer.";
+ $("demo-block").textContent=state.stale_action==="BLOCKED"?"BLOCKED":"Ready";
+ $("demo-block").className=state.stale_action==="BLOCKED"?"result-red":"";
+ $("demo-backup").textContent=state.plan?.selected?.includes("backup-review")?(recovered?"COMMITTED":"SELECTED")+" · "+state.plan.cost+" credits":"Pending";
+ $("demo-backup").className=state.plan?.selected?.includes("backup-review")?"result-lime":"";
+ $("demo-proof").textContent=state.proof_digest?(state.verified?"VERIFIED":"FAILED"):"Pending";
+ $("demo-proof").className=state.proof_digest?(state.verified?"result-lime":"result-red"):"";
+ const count=Object.values(results).filter(x=>x==="INVALID").length;
+ $("demo-impact").textContent=pending?"Awaiting incident":count+" invalidated / "+Object.values(results).filter(x=>x==="VALID").length+" preserved";
+ $("native-path").textContent=state.store_path||"Not initialized";
+ const path=$("incident-path");path.replaceChildren();
+ const steps=state.focus_path||[];
+ if(!steps.length)element("p","No native incident path loaded.",path);
+ for(const [i,n] of steps.entries()){
+  const card=element("article","",path);card.className="path-node";
+  if(n.status==="INVALID"||n.status==="REVOKED")card.classList.add("path-invalid");
+  else if(n.status==="VALID")card.classList.add("path-valid");
+  element("small",i===0?"EVIDENCE":i===3?"PAYMENT DECISION":"DECISION",card);
+  element("strong",n.name,card);
+  element("span",n.status,card).className="path-status";
+ }
+ const preserved=$("demo-preserved");preserved.replaceChildren();
+ if(!pending){
+  element("strong","Stayed valid through the incident",preserved);
+  for(const [key,status] of Object.entries(results))if(status==="VALID")element("span",key,preserved);
+ }else element("span","Unrelated decisions will be tracked through the incident.",preserved);
+ $("demo-path-note").textContent=recovered?"Recovered dependency path. The revoked approval remains invalid in the native graph below.": "Trace the approval, risk review, authorization and settlement. The complete graph below includes all justification groups.";
+}
 function renderGraph(){
  const target=$("graph");target.replaceChildren();
  if(!state.nodes?.length){element("p","Seed the sandbox to begin.",target);return}
@@ -21,7 +56,11 @@ function renderGraph(){
  const svg=svgEl("svg",{viewBox:"0 0 "+width+" "+height,role:"group","aria-label":"Causal dependency graph"},target);
  const pos=new Map();
  for(const [l,nodes] of columns){nodes.forEach((n,i)=>pos.set(n.id,{x:85+l*(width-170)/Math.max(1,columns.size-1),y:(i+1)*height/(nodes.length+1)}))}
- for(const e of state.edges){const a=pos.get(e.source),b=pos.get(e.target);if(!a||!b)continue;const middle=(a.x+b.x)/2;svgEl("path",{d:"M"+a.x+" "+a.y+" C"+middle+" "+a.y+" "+middle+" "+b.y+" "+b.x+" "+b.y,fill:"none",stroke:"#52525B","stroke-width":1.3},svg)}
+ const invalidNodes=new Set(state.nodes.filter(n=>n.status==="INVALID").map(n=>n.id));
+ const affectedGroups=new Set(state.edges.filter(e=>invalidNodes.has(e.target)&&e.source.startsWith("group:")).map(e=>e.source));
+ for(const e of state.edges){const a=pos.get(e.source),b=pos.get(e.target);if(!a||!b)continue;const middle=(a.x+b.x)/2;
+  const incident=(invalidNodes.has(e.source)&&affectedGroups.has(e.target))||(affectedGroups.has(e.source)&&invalidNodes.has(e.target));
+  svgEl("path",{d:"M"+a.x+" "+a.y+" C"+middle+" "+a.y+" "+middle+" "+b.y+" "+b.x+" "+b.y,fill:"none",stroke:incident?"#fa8d8d":"#52525B","stroke-width":incident?3:1.3,"data-incident":incident?"true":"false"},svg)}
  for(const n of state.nodes){
   const p=pos.get(n.id),g=svgEl("g",{tabindex:0,role:"button","aria-label":n.label+" "+(n.status||"justification")},svg);
   const c=color[n.status]||"#A1A1AA";
@@ -45,6 +84,7 @@ function render(){
  commands.forEach(b=>b.disabled=busy||!((allowed[state.phase]||[]).includes(b.dataset.command)||missionAllowed(state,b.dataset.command)));
  $("bench").disabled=busy;
  $("download").hidden=!state.proof_digest;
+ renderDemo();
  renderGraph();
  const r=$("recovery");r.replaceChildren();
  if(!state.plan)element("p","No recovery plan yet.",r);
@@ -70,6 +110,24 @@ async function command(name){
  finally{busy=false;render()}
 }
 commands.forEach(b=>b.addEventListener("click",()=>command(b.dataset.command)));
+$("demo-main").addEventListener("click",async()=>{
+ if(busy)return;
+ busy=true;$("error").textContent="";$("demo-error").textContent="";render();
+ try{
+  if(state.phase==="revoked"){
+   state=await request("/api/command/plan",true);render();
+   state=await request("/api/command/apply",true);
+  }else if(state.phase==="planned"){
+   state=await request("/api/command/apply",true);
+  }else{
+   if(state.phase!=="seeded"){state=await request("/api/command/seed",true);render()}
+   state=await request("/api/command/revoke",true);
+  }
+ }catch(e){
+  $("demo-error").textContent=e.message;
+  try{state=(await request("/api/state")).state}catch(_){}
+ }finally{busy=false;render()}
+});
 $("bench").addEventListener("click",async()=>{
  if(busy)return;busy=true;render();const out=$("bench-results");out.textContent="Running…";
  try{const data=await request("/api/bench",true);out.replaceChildren();const table=element("table","",out);const head=element("tr","",element("thead","",table));["Size","Workload","Affected","Reduction","Incremental ms","Full ms","Correct"].forEach(x=>element("th",x,head));const body=element("tbody","",table);for(const m of data.measurements){const tr=element("tr","",body);[m.size,m.workload,m.affected,(100*m.reduction).toFixed(1)+"%",(m.incremental_ns/1e6).toFixed(3),(m.full_ns/1e6).toFixed(3),m.correct?"YES":"NO"].forEach(x=>element("td",String(x),tr))}}
