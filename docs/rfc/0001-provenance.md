@@ -1,0 +1,93 @@
+# RFC 0001: Transport-independent execution provenance
+
+Status: v1 contract baseline; scoped local implementation in PR #13. Later guard and MCP semantics are explicitly reserved.
+
+## Boundary
+
+The Python adapter and a future MCP adapter emit the same JSON envelopes:
+schema_version (retract.provenance.v1), event_id, kind, payload. The native
+engine assigns journal revision; a duplicate event ID fails closed. Scope
+lifecycle and decisions are reconstructed from native journal events. A native
+transaction binds graph mutations and normalized event/result together. No
+runtime object, tool callable or ContextVar enters the core. The existing
+Relate journal and recovery engine are retained; no parallel database.
+
+Public SDK entry point: RetractClient.ingest_event(event, expected_revision=...).
+A dict or strict serialized JSON is accepted; no adapter is required.
+
+## Event payloads
+
+ScopeOpened: scope_id, parent_scope_id (nullable).
+ResourceObserved: observation_id, scope_id, resource_uri, version_token,
+content_hash, trust_tier, query_signature, revalidation.
+DecisionRecorded: decision_id, scope_id, action_intent, dependencies
+(array of observation_id + guards array), output_hash.
+ScopeClosed: scope_id, status (committed or aborted).
+ResourceChanged: resource_uri, previous_fingerprint, version_token,
+content_hash, trust_tier, query_signature, revalidation.
+AuthorizationRequested: decision_id, revision_token, action_id, action_intent.
+AuthorizationResolved is an engine-produced result within the request's journal
+record (not a client-submitted event). The future external idempotency key is
+reserved for PR #16; include action identity and intent digest in its derivation,
+not only decision ID and revision, and require downstream API cooperation.
+
+A single decision per scope, complete read-set required, no more reads after
+decision recorded. A caught wrapper/tool failure poisons its scope. Scope close commits the native decision and its output
+resource atomically; aborted/open scopes cannot authorize. A crash may leave an
+open scope in the journal; it is never implicitly committed. Inherited
+ContextVars cannot be used by another task; independently opened concurrent
+scopes are isolated. A parent explicitly consumes a committed child via
+decision://ID with child commit revision and output hash; native dependency
+also checks child validity. PR #13 does not support replacing child outputs or
+recovery-aware early cutoff; same output alone is insufficient when invalid.
+
+## Canonicalization
+
+Profile RETRACT-JSON-v1: sorted Unicode code-point object keys, compact JSON,
+ASCII escapes for non-ASCII characters and DEL (U+007F) (lowercase hex, surrogate pairs for
+astral code points), UTF-8 bytes, standard JSON escapes, no trailing newline.
+Reject duplicate keys, unpaired surrogates, nonfinite values, floats, integers
+outside +/- (2^53-1), non-string object keys, nesting beyond 64. Decimals must
+be explicit strings. This is a restricted portable profile, NOT RFC 8785
+(JCS). Golden vectors pin the encoding. Existing v0.1 recovery proof hashing
+remains unchanged. Raw resources are not persisted by this adapter; only
+identity, digest, recipe metadata and decision intent are recorded. Trusted
+integrators must avoid secrets in recipes, URIs and intents.
+
+## Guards, trust and corrections
+
+Observations are immutable and do not contain guards. Dependency edges have
+a reserved guards array; nonempty arrays are rejected until PR #14.
+Guard version 1.0 will use deterministic declarative JSON paths and predicates,
+with decimal-string baseline/tolerance and exact arithmetic; zero baseline
+fails closed for relative tolerance. Query invariant includes baseline,
+direction (gte/lte/eq), aggregate and field, query parameters. Missing values
+or evaluation errors fail closed. No arbitrary Python lambdas.
+
+Tier native: source-provided version plus content digest; a reused token with
+different content is rejected. Tier snapshot: canonical digest as synthetic
+token and explicit idempotent_read_only recipe; not authorizable until
+trusted revalidation is implemented. Tier unverifiable: no version,
+never authorizes in PR #13. All versions are assertions by trusted adapters,
+not source authenticity. Query-marked reads fail closed pending PR #15.
+No automatic reread in PR #13. PR #16 must use trusted tool registry, allowlist,
+read-only capability, budgets and timeouts; a boolean alone is not proof of
+safety. Corrections are explicit compare-and-set against identity fingerprint;
+stale reads at scope close fail closed. Authorization checks current native
+graph revision and recorded intent; local simulated commit revalidates again.
+External systems, uninstrumented context and external TOCTOU are not covered.
+Use a dedicated local provenance database and trusted middleware, not arbitrary
+direct SDK writes or untrusted event producers. No production authorization
+or security boundary is claimed.
+
+## Ablation and acceptance
+
+PR #13: scoped entity capture, direct JSON vs adapter event replay equivalence,
+aborts, stale reads, nested and concurrent scopes, opaque inputs.
+PR #14: edge guards and early cutoff (unchanged output vs changed output).
+PR #15: query predicates and phantom reads via versioned revalidation.
+PR #16: MCP adapter and approved versioning ladder; conditional writes and
+idempotency only when downstream supports them.
+PR #17: four strategies, irrelevant edit, revocation, cheaper-supplier phantom,
+nested same/different output. Compare FP/FN to independent oracle, preserved
+decisions, measured overhead and actual calls; no invented savings.

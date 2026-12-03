@@ -55,22 +55,27 @@ class GraphStore:
         payload = canonical(value)
         def command(c):
             self._bump(c, expected_revision)
-            old = rows(c, "MATCH (f:Fact {key: $key})-[:CURRENT]->(v:FactVersion) RETURN v.version AS version, v.id AS id", key=key)
-            if len(old) > 1:
-                raise RuntimeError("multiple current versions")
-            version = old[0]["version"]+1 if old else 1
-            e = Evidence(key, version, payload, status)
-            if old:
-                write(c, "MATCH (f:Fact {key: $key})-[r:CURRENT]->(:FactVersion) DELETE r", key=key)
-            else:
-                write(c, "CREATE (:Fact {key: $key})", key=key)
-            write(c, "MATCH (f:Fact {key: $key}) CREATE (f)-[:CURRENT]->(v:FactVersion {id: $id, version: $version, value_json: $value, status: $status})", key=key, id=e.id, version=version, value=payload, status=status.value)
-            if old:
-                write(c, "MATCH (n:FactVersion {id: $new}), (o:FactVersion {id: $old}) CREATE (n)-[:SUPERSEDES]->(o)", new=e.id, old=old[0]["id"])
+            e = self._write_observation(c,key,payload,status)
             self._after_observe(c,expected_revision+1)
             append(c,expected_revision+1,"observe",{"key":key,"value":json.loads(payload),"status":status.value})
             return e
         return self.worker.run(command)
+
+    @staticmethod
+    def _write_observation(c,key,payload,status):
+        old = rows(c, "MATCH (f:Fact {key: $key})-[:CURRENT]->(v:FactVersion) RETURN v.version AS version, v.id AS id", key=key)
+        if len(old) > 1:
+            raise RuntimeError("multiple current versions")
+        version = old[0]["version"]+1 if old else 1
+        e = Evidence(key, version, payload, status)
+        if old:
+            write(c, "MATCH (f:Fact {key: $key})-[r:CURRENT]->(:FactVersion) DELETE r", key=key)
+        else:
+            write(c, "CREATE (:Fact {key: $key})", key=key)
+        write(c, "MATCH (f:Fact {key: $key}) CREATE (f)-[:CURRENT]->(v:FactVersion {id: $id, version: $version, value_json: $value, status: $status})", key=key, id=e.id, version=version, value=payload, status=status.value)
+        if old:
+            write(c, "MATCH (n:FactVersion {id: $new}), (o:FactVersion {id: $old}) CREATE (n)-[:SUPERSEDES]->(o)", new=e.id, old=old[0]["id"])
+        return e
 
     def register(self, decision: Decision, *, expected_revision):
         def command(c):

@@ -56,6 +56,10 @@ class CausalStore(GraphStore):
             append(c,expected_revision+1,"register",{"key":decision.key,"groups":decision.groups})
         self.worker.run(command)
 
+    def provenance_event(self,event,*,expected_revision):
+        from .provenance import apply_event
+        return apply_event(self,event,expected_revision=expected_revision)
+
     def decision_status(self, key):
         return self.snapshot().statuses()[key]
 

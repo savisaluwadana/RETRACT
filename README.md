@@ -127,3 +127,7 @@ uses Gemini only for proposal selection; the engine owns authorization.
 The top Agent Runtime panel exposes the optional Gemini 3.8 Flash challenge.
 Alternatively run `python -m retract.llm_demo --provider gemini --db gemini-live.rl`.
 The no-key deterministic demo remains available. See [model setup](docs/llm.md).
+
+## Provenance middleware (experimental)
+
+See [RFC 0001](docs/rfc/0001-provenance.md) for the transport-neutral event contract and Python scoped read-set adapter. PR #13 captures observable versioned reads only; declarative guards, external revalidation, query tracking and MCP are subsequent milestones.

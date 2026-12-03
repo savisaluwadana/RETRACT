@@ -80,6 +80,10 @@ class RetractClient:
         self._store.register(decision,expected_revision=self.revision if expected_revision is None else expected_revision)
         return decision
 
+    def ingest_event(self,event,*,expected_revision):
+        """Submit a normalized provenance event, including serialized JSON."""
+        return self._store.provenance_event(event,expected_revision=expected_revision)
+
     def statuses(self):
         return self._store.snapshot().statuses()
 
