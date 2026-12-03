@@ -97,6 +97,9 @@ def parse_event(value):
     allowed=FIELDS[kind]
     if kind in ("ResourceObserved","ResourceChanged") and "content" in p:
         allowed=allowed|{"content"}
+    if kind=="ResourceChanged" and "guard_diagnostics_version" in p:
+        if p["guard_diagnostics_version"]!="1.0": raise ContractError("invalid diagnostics version")
+        allowed=allowed|{"guard_diagnostics_version"}
     if set(p)!=allowed:
         raise ContractError("invalid event payload")
     for key in ("scope_id","decision_id","observation_id","action_id"):

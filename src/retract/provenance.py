@@ -133,11 +133,15 @@ class State:
                 for dep in d["dependencies"]:
                     oid=dep["observation_id"]
                     if not dep["guards"] or d["bindings"][oid]!=old: continue
-                    passed=eligible(new) and "content" in p and all(evaluate_guard(g,p["content"]) for g in dep["guards"])
-                    effects.append(("guard",{"kind":"GuardEvaluated","edge_id":hash_json([did,oid]),"decision_id":did,
+                    available=eligible(new) and "content" in p
+                    individual=[{"index":i,"guard_hash":hash_json(g),"outcome":("PASS" if evaluate_guard(g,p["content"]) else "FAIL") if available else "UNAVAILABLE"} for i,g in enumerate(dep["guards"])]
+                    passed=available and all(g["outcome"]=="PASS" for g in individual)
+                    record={"kind":"GuardEvaluated","edge_id":hash_json([did,oid]),"decision_id":did,
                         "observation_id":oid,"from_version":old["identity"]["version_token"],"to_version":data["version_token"],
                         "from_hash":old["identity"]["content_hash"],"to_hash":data["content_hash"],
-                        "guard_hash":hash_json(dep["guards"]),"outcome":"PRESERVED" if passed else "INVALIDATED"}))
+                        "guard_hash":hash_json(dep["guards"]),"outcome":"PRESERVED" if passed else "INVALIDATED"}
+                    if p.get("guard_diagnostics_version")=="1.0": record["guard_results"]=individual
+                    effects.append(("guard",record))
                     if passed:
                         d["bindings"][oid]=new
                         changed=True

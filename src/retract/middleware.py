@@ -69,7 +69,7 @@ class Middleware:
             self._active.reset(token)
 
     def correct(self,read,*,previous_fingerprint):
-        return self._emit("ResourceChanged",previous_fingerprint=previous_fingerprint,**_identity(read))
+        return self._emit("ResourceChanged",previous_fingerprint=previous_fingerprint,guard_diagnostics_version="1.0",**_identity(read))
 
     def resource_fingerprint(self,uri):
         return fingerprint(restore(self.client.history()).resources[uri])

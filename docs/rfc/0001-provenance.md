@@ -124,3 +124,12 @@ Native replay recomputes the results and state digests; legacy recovery proof
 format is unchanged and does not independently certify guard evaluations.
 Global revision certificates remain conservative; request a new one after any
 journal mutation without calling the model again. No microsecond SLA claimed.
+
+### PR #15 guard audit
+
+Original guard definitions, including decimal baselines, remain fixed through
+rebinding. All guards are evaluated for diagnostics; the binding advances only
+if every guard passes. New ResourceChanged events opt in via
+ guard_diagnostics_version="1.0"; the journal includes ordered per-guard hashes
+and PASS/FAIL/UNAVAILABLE outcomes. Legacy events produce the same aggregate
+result as before, preserving replay and existing journal hashes.
